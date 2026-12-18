@@ -48,6 +48,22 @@ def dependencies(asset):
     return asset_dependencies(asset, include_execution=True)
 
 
+def check_source_identity(source, req):
+    """Scope and domain belong to the source shared by all cited revisions."""
+    differences = []
+    for key, label in (("domain", "业务领域"), ("scope", "适用范围")):
+        # Existing CLI receipts and the editor use empty strings for omitted fields.
+        supplied, registered = req.get(key, ""), source.get(key, "")
+        if supplied != "" and encode(supplied) != encode(registered):
+            differences.append(f"{key} / {label} (registered / 原值 {encode(registered)}, supplied / 传入 {encode(supplied)})")
+    if differences:
+        raise ValueError(
+            f"{source['name']} ({source['id']}) " + ", ".join(differences) +
+            ". Keep the registered values or omit these fields. For a separate source, remove --source-id and "
+            "--source-key and use --distinct-source. / 更新时请沿用原值或留空。另建来源请选“作为新材料加入”"
+            "并勾选“保留独立来源”，命令行请去掉 --source-id 和 --source-key 后使用 --distinct-source。")
+
+
 def source_revision(sources, evidence):
     source = find(sources, evidence.get("source_id"), "依据来源")
     revs = [x for x in source["revisions"] if x["revision"] == evidence.get("revision")]
@@ -220,16 +236,14 @@ def seed_physical_drafts(sem, know, group_ids):
             "counts": {kind: sum(a["kind"] == kind for a in assets) for kind in ("dataset", "field", "relation")}}
 
 
-def mark_dependents(assets, changed_ids):
+def mark_dependents(assets, changed_ids, *, previous=None):
     """Invalidate affected execution evidence without inventing new semantic facts."""
-    impacted = set(changed_ids)
-    again = True
-    while again:
-        again = False
-        for a in assets:
-            if set(dependencies(a)) & impacted and a["id"] not in impacted:
-                impacted.add(a["id"])
-                again = True
+    from workbench.semantic_changes import impact_links
+    if not changed_ids:
+        return []
+    impacted = set(impact_links({a["id"]: a for a in assets}, {}, changed_ids))
+    if previous:
+        impacted.update(impact_links({a["id"]: a for a in previous}, {}, changed_ids))
     for a in assets:
         if a["id"] in impacted and a.get("properties", {}).get("execution"):
             a["properties"]["execution"]["status"] = "stale"
@@ -523,6 +537,9 @@ class KnowledgeService:
                     repeated = [name for name, count in Counter(c["name"] for c in t["columns"]).items() if count > 1]
                     if repeated:
                         raise ValueError(f"{filename}: duplicate columns / 表 {t['name']} 有重复列，请核对：" + "、".join(repeated[:12]))
+            if req.get("source_id") and req.get("distinct_source"):
+                raise ValueError("Choose --source-id to update or --distinct-source to add a separate source / "
+                                 "更新已有来源请取消“保留独立来源”，另建来源请选择“作为新材料加入”。")
             current = find(know["sources"], req["source_id"], "来源") if req.get("source_id") else None
             if namespace:
                 if current and current.get("ddl_namespace") != namespace:
@@ -535,6 +552,7 @@ class KnowledgeService:
                     raise ValueError("Identical content belongs to several sources; select the source ID / 相同内容属于多个来源，请指定来源身份")
                 if same:
                     source = same[0]
+                    check_source_identity(source, req)
                     if any(source["revisions"][-1].get(k) != v for k, v in validity.items()):
                         raise ValueError("Select --source-id to revise an existing validity interval / 请指定来源身份更新有效期")
                     if req.get("seed_draft"):
@@ -545,6 +563,7 @@ class KnowledgeService:
                     raise ValueError("同名来源内容不同，请选择更新已有来源，或保留独立来源")
             added_policy_context = validity_changed = False
             if current:
+                check_source_identity(current, req)
                 old = current["revisions"][-1]
                 same_bytes = old["sha256"] == attached["sha256"]
                 interval = {key: validity.get(key, old.get(key) if same_bytes else None)
@@ -949,8 +968,9 @@ class KnowledgeService:
                 a["updated"] = now()
                 current[key] = a
                 applied.append(key)
+            previous = sem["assets"]
             sem["assets"] = list(current.values())
-            mark_dependents(sem["assets"], applied)
+            mark_dependents(sem["assets"], applied, previous=previous)
             group["status"], group["reason"] = "accepted", str(req.get("reason") or "已核对")
             group["applied_ids"], group["accepted_at"] = applied, now()
             return {"group_id": group["id"], "status": "accepted", "asset_ids": applied}
@@ -1012,9 +1032,10 @@ class KnowledgeService:
                     raise PackageError("GRAIN_MISMATCH", "预期与指标声明的统计粒度不同，请核对 / Expected grain differs from the metric",
                                        asset_id=metric.get("id"), expected=expected, actual=actual)
                 grain_check = {"asset_id": metric.get("id"), "expected": expected, "actual": actual}
+            previous = list(sem["assets"])
             results = [apply_one(a, sem) for a in values]
             changed = [r["asset_id"] for r in results if not r.get("unchanged")]
-            mark_dependents(sem["assets"], changed)
+            mark_dependents(sem["assets"], changed, previous=previous)
             result = {"asset_ids": [r["asset_id"] for r in results], "assets": results} if grouped else results[0]
             if grain_check:
                 result["grain_check"] = grain_check
@@ -1048,10 +1069,11 @@ class KnowledgeService:
             a["status"], a["review_note"] = "confirmed", req["reason"]
             a.pop("review_reason", None)
             a["confirmed_at"], a["confirmed_by"] = now(), "local"
+            previous = list(sem["assets"])
             sem["assets"][sem["assets"].index(old)] = a
-            mark_dependents(sem["assets"], [a["id"]])
+            mark_dependents(sem["assets"], [a["id"]], previous=previous)
             return {"asset_id": a["id"], "status": a["status"]}
-        return self._write(req, "复核来源变化", apply)
+        return self._write(req, "复核来源变化", apply, "review-source")
 
     def merge(self, req):
         def apply(doc, sem, know, db):

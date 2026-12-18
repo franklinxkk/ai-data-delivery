@@ -51,8 +51,9 @@ function boot({state={},helper=createHelper(),api,session=new Map(),local=new Ma
   const main={innerHTML:''},canvas={clientWidth:820,clientHeight:500,scrollLeft:0,scrollTop:0};
   const svg={style:{},dataset:{},innerHTML:'',setAttribute(name,value){this[name]=value;},querySelectorAll:()=>[],createSVGPoint(){return {x:0,y:0,matrixTransform(){return {x:this.x,y:this.y};}};},getScreenCTM(){return {inverse(){return {};}};}};
   const inspector={innerHTML:''},count={textContent:''},error={textContent:'',insertAdjacentHTML(){}};
-  const controls={arrange:{disabled:false,textContent:'自动布局'},expand:{focus(){}}};
+  const controls={arrange:{disabled:false,textContent:'自动布局'},expand:{focus(){}},sourceDetails:{open:false},importText:{value:''}};
   const selectors={'#main':main,'#kw-graph':svg,'#kw-canvas':canvas,'#kw-inspector':inspector,'#kw-graph-count':count,'#kw-publish-error':error,
+    '#kw-import-source':{closest:()=>controls.sourceDetails,focus(){}},'#kw-import-text':controls.importText,'#kw-import-error':error,
     '[data-kw="arrange"]':controls.arrange,'[data-kw="expand-canvas"]':controls.expand,'[data-kw="more"]':{disabled:false}};
   const context={window:{SemanticGraphLayout:helper.helper},document:{querySelector:s=>selectors[s]??null,querySelectorAll:()=>[],addEventListener:(type,fn)=>(listeners[type]??=[]).push(fn)},
     sessionStorage:{getItem:k=>session.get(k)||null,setItem:(k,v)=>session.set(k,v)},localStorage:{getItem:k=>local.get(k)||null,setItem:(k,v)=>local.set(k,v)},
@@ -69,13 +70,39 @@ function boot({state={},helper=createHelper(),api,session=new Map(),local=new Ma
     },
     async click(kw='publish',data={}){const button={dataset:{kw,...data},closest:()=>null,disabled:false};await listeners.click[0]({target:{closest:selector=>selector==='[data-kw]'?button:null}});},
     async dragNode(id,dx,dy){const selected={dataset:{kwNode:id},classList:{add(){}}};const target={classList:{contains:()=>false},closest:selector=>selector==='#kw-canvas'?canvas:selector==='[data-kw-node]'?selected:null};const start={target,clientX:100,clientY:100,preventDefault(){}};for(const fn of listeners.pointerdown||[])fn(start);for(const fn of listeners.pointermove||[])fn({target,clientX:100+dx,clientY:100+dy});for(const fn of listeners.pointerup||[])await fn({target,clientX:100+dx,clientY:100+dy});},
-    change(id,value){const element={id,value,dataset:{},matches:()=>false,closest:()=>null,hasAttribute:()=>false};for(const fn of listeners.change||[])fn({target:element});},
+    change(id,value,attrs={}){const element={id,value,dataset:{},matches:()=>false,closest:()=>null,hasAttribute:()=>false,...attrs};for(const fn of listeners.change||[])fn({target:element});},
     input(id,value){const element={id,value,dataset:{},matches:()=>false,closest:()=>null,hasAttribute:()=>false};for(const fn of listeners.input||[])fn({target:element});},
     view(){return JSON.parse(local.get('kw-view:'+(state.project_id||'vm-project'))||'{}');}
   };
 }
 function positionsOnScreen(svg){
   return Object.fromEntries([...svg.innerHTML.matchAll(/data-kw-node="([^"]+)"[^>]*transform="translate\(([-\d.]+),([-\d.]+)\)"/g)].map(m=>[m[1],{x:Number(m[2]),y:Number(m[3])}]));
+}
+async function checkSourceIdentity(){
+  const sources=['甲区','乙区','乙区'].map((scope,i)=>({id:'src'+i,name:'标准.txt',domain:'运输&安监',scope}));
+  const batches=sources.map(s=>({id:'batch'+s.id,sources:[{source_id:s.id,revision:1}]}));
+  batches.push({id:'revised',sources:[{source_id:'src2',revision:2}]});
+  const app=boot({state:{sources,batches},api:async()=>({result:{}})});
+  app.mount('knowledge');
+  assert.match(app.main.innerHTML,/value="src0"[^>]*>标准.txt · 运输&amp;安监 · 甲区<\/option>/);
+  for(const id of ['src1','src2']){
+    const label='标准.txt · 运输&amp;安监 · 乙区 · '+id;
+    assert.ok(app.main.innerHTML.includes(label+'</option>'));
+    assert.ok(app.main.innerHTML.includes('<h3>'+label+' '));
+    assert.ok(app.wb.render('review').includes(label+' · 修订 1</option>'));
+  }
+  assert.ok(app.wb.render('review').includes('乙区 · src2 · 修订 2</option>'));
+  app.change('',true,{type:'checkbox',checked:true,dataset:{import:'distinct'}});
+  await app.click('update-source',{id:'src2'});
+  assert.equal(app.controls.sourceDetails.open,true);
+  assert.match(app.main.innerHTML,/value="src2" selected/);
+  assert.match(app.main.innerHTML,/id="kw-import-scope"[^>]+value="乙区"/);
+  app.controls.importText.value='期限改为五日。';
+  await app.click('import-text');
+  const {path,request}=app.requests[0];
+  assert.equal(path,'knowledge/import');
+  assert.deepEqual([request.source_id,request.domain,request.scope,request.distinct_source],['src2','运输&安监','乙区',false]);
+  console.log('PASS: same-name materials and review batches show their scope, and updating posts the selected source');
 }
 async function checkReadOnlyCanvasActions(){
   const initial=clone(savedLayout),initialAssets=clone(assets);
@@ -296,6 +323,7 @@ function checkRelationHintsPrompt(){
   console.log('PASS: a sparse physical graph offers optional relationship review with an escaped project path');
 }
 (async()=>{await checkMixedFirstGraph();await checkQuestionDeliveryScope();
+  await checkSourceIdentity();
   checkRelationHintsPrompt();
   await checkFieldFolding();
   await checkPublishRecovery();await checkReadOnlyCanvasActions();await checkSavedArrangementAndUndo();

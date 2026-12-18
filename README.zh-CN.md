@@ -1,6 +1,6 @@
-# AI Data Delivery · 0.3.10
+# AI Data Delivery · 0.4.0
 
-**把表结构变成可追溯的语义模型，让接手的 Agent 离线读取定义和原文依据。**
+**把表结构和业务资料变成有原文依据的语义模型。口径改了，接手的 Agent 可以离线查到哪些旧结论要重算。**
 
 [English](README.md) · [发布记录](https://github.com/franklinxkk/ai-data-delivery/releases) · [安全说明](SECURITY.zh-CN.md)
 
@@ -12,7 +12,7 @@
 python -m pip install -r requirements.txt
 ```
 
-要检查安装，可运行 `python scripts/smoke.py`。它在临时目录内导入合成表，并读取导出的包。要保留一份可编辑的模型，请运行下面的命令。
+要检查安装，可运行 `python scripts/smoke.py`。它在临时目录导入合成表、导出模型、读取并比较全包和只含车辆表的子包。要保留一份可编辑的模型，请运行下面的命令。
 
 以下示例使用新的项目目录。第一条命令将随包合成 SQL 作为文本解析并保存结构草稿。第二条导出 ZIP，第三条用独立进程读取该包。全程可在本机运行，无需服务或模型密钥。
 
@@ -48,10 +48,21 @@ python -X utf8 scripts/knowledge.py --project "./work/transport" import --file "
 
 需要看图时，运行 `python -X utf8 scripts/start.py --project "./work/transport" --language zh`，打开终端打印的本机网址。点表查看字段，点**新建对象**补充业务对象。选择**连线**后依次点两端，保存前核对箭头方向。选择 **3D 关系图**可查看改动涉及的对象。用 **Ctrl+C** 停止服务。需要离线图时，运行 `python scripts/knowledge.py --project "./work/transport" --language zh graph-view --out 变更.html`，分享前核对所含引文。
 
+## 拿到两份交付，旧结论还能用吗
+
+可以直接问 Agent：“两次交付的逾期规则变了吗？找出受影响的指标，用一笔会得出不同结果的记录说明。”提供同一项目的两份语义包即可，无需原项目或数据库。
+
+```bash
+python -X utf8 scripts/semantic_read.py --package "本次.zip" compare --baseline "首次.zip"
+```
+
+例如总则从 10 天变为 5 天，附则的依据写着“顺延 2 天”，旧定义还写 12 天。工具指出总则的变化和依赖它的附则。Agent 回查两份原文，算出按新总则应为 7 天，再看新规是否适用于在途单。只在旧包出现的对象可能超出本次交付范围，不能据此判定已删除。[如何读比对结果](references/agent-reader.md#compare-deliveries)
+
 ## 常见问题
 
 | 遇到的情况 | 处理办法 |
 | --- | --- |
+| 同名资料属于不同地区或领域 | 按来源的领域、范围和修订号选择。更新原来源时省略 `--domain`、`--scope` 或传入原值。另建来源时去掉 `--source-id` 和 `--source-key`，用 `--distinct-source` 保留两份。 |
 | 内网机器无法联网安装 | 在联网且操作系统、架构和 Python 版本一致的机器执行 `python -m pip download --only-binary=:all: -r requirements.txt -d wheels`。将下载的 wheels 带入目标环境，再执行 `python -m pip install --no-index --find-links ./wheels -r requirements.txt`。 |
 | 建模 CLI 返回 `argument_error` | 全局选项 `--project`、`--language zh`、`--revision`、`--progress` 放在子命令前面。`--file`、`--seed-draft`、`--out` 放在各自的子命令后面。`--progress` 在标准错误显示阶段，标准输出仍是一份 JSON 回执。 |
 | 已有项目，或源表结构更新了 | 用原目录重开。再次导入时省略 `--seed-draft` 并核对变化。定期导出的 DDL 可从首次导入起复用固定 `--source-key`，已登记来源可用 `--source-id` 更新。GBK 文件使用 `import --encoding gb18030 --file 文件`。 |

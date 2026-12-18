@@ -50,6 +50,17 @@ class QuestionDeliveryTests(unittest.TestCase):
             basis_fingerprint=report["acceptance"]["basis_fingerprint"], outcome="passed",
             observed="Synthetic result contains tenant A only", evidence="fixture evidence, not live data", actor="test operator", **values)
 
+    def test_unchanged_dependents_visible_on_edit_without_saved_question(self):
+        self.asset("report", "清单", refs=["vehicle"])
+        self.asset("spare", "备件")
+        changed = self.asset("permit", "有效许可", definition="许可口径已调整")
+        self.assertEqual(changed["change_impact"]["dependent_via"], {"vehicle": "permit", "report": "vehicle"})
+        self.assertEqual(changed["guidance"]["attention"]["path"], ["report", "vehicle", "permit"])
+        self.assertEqual(changed["change_impact"]["impacted_questions"], [])
+        again = KnowledgeService(Store(self.store.directory)).state()
+        self.assertEqual(again["change_events"][-1]["dependent_via"], changed["change_impact"]["dependent_via"])
+        self.assertEqual(next(a for a in again["assets"] if a["id"] == "report")["definition"], "Test definition / 测试定义")
+
     def test_explicit_contract_pass_does_not_verify_manual_cases_or_answer(self):
         s = self.scenario(acceptance_notes="Passed! 全部正确")
         before = self.store.read()

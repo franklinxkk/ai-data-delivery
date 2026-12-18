@@ -4,6 +4,8 @@ Use this when the user wants business meaning, not just an editable schema. The 
 
 ## Show the part being edited
 
+Global `--progress` writes import stages to stderr and keeps JSON on stdout. In `result.result.guidance.preview`, resolve `location` or `graph_view_location` on the verified local editor origin. If necessary run `launch_argv` and use the actual printed URL. For offline HTML or SVG use the supplied `graph_view_argv_prefix` or `image_argv_prefix` with `--out NEW.html` or `--out NEW.svg`. Give headless users the locator. Open the whole 3D graph on request.
+
 In an interactive session show the first useful graph, then a small change when its business meaning changes. Reuse the temporary local editor for the same project. Append `&focus=ACTUAL_ID#graph` or `&domain=URL_ENCODED_DOMAIN#graph` to the startup URL containing `?lang=...`. If reusing an open tab, follow a change chip, or open the new focus URL. Only present a screenshot from the actual saved project; include the project revision. Do not send private schema or screenshots to an outside service. Headless users can stay on CLI.
 
 For a new business, distinguish a thing (object), a verb between two things (relation), and a condition, responsibility or deadline (rule). Reuse physical datasets/columns as mappings; absent columns stay gaps. The editor supplies type-specific endpoints and source citations. Use the graph to show both a supported fact and a material gap before asking for more documents.
@@ -46,9 +48,13 @@ An edit without `--confirm` saves drafts. After review, when the user or operato
 
 When a formal candidate decision is wanted, use existing `propose --batch ID --file GROUPS.json` and `review --group ID --action accept --reason TEXT` instead. Do not force both authoring paths on one task. An uncertain write is recovered with its operation receipt; do not replay a different payload under that operation ID.
 
-`inspect` is read-only. It lists unconfirmed dependencies, existing omitted mappings/relations, omitted join keys, free-form SQL and newer source evidence. Add only relevant links to root `refs`, or explain why an advisory does not apply. It cannot discover every unstated business dependency or validate prose against a query. Cross-check the actual plan against the selected fields and sources yourself.
+`inspect` is read-only. Compare `declared_asset_ids` (explicit references) with `required_asset_ids` (the full delivery, including resolved physical join keys). A key flagged as outside explicit references can still be in the export. Review unconfirmed dependencies, omitted mappings and relations, free-form SQL and newer evidence. Add only relevant links to root `refs`. Check the actual plan against the selected fields and sources.
 
 ## Finish with one independently readable package
+
+When revising definitions, inspect the write receipt's `change_impact`. Follow each `dependent_via` link from dependent ID to prerequisite in the current model and `previous_dependent_via` in the prior model. Inspect both maps separately when a link disappeared. These are witnesses, one route per affected ID. `impacted_questions` only covers saved questions. A review suggestion leaves the derived wording and its approval state alone. Recalculate against the cited evidence and check the original expectations. If you have both deliveries, [compare them offline](agent-reader.md#compare-deliveries).
+
+中文提示：在保存回执中分别沿新旧两张依赖表追到改动处。某项旧定义可能仍标为已确认，原计算却已不适用。按实际生效条件复算，授权范围内修订原对象。没有登记问题时也能看到受影响的定义。
 
 ```bash
 python -X utf8 scripts/knowledge.py --project MODEL export --id ROOT_ID --out NEW_PACKAGE.zip

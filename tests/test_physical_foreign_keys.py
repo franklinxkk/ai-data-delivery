@@ -45,6 +45,56 @@ class PhysicalForeignKeyTests(unittest.TestCase):
                          {"child", "parent", "child_tenant", "child_parent_id", "parent_tenant", "parent_id"})
         self.assertEqual(SemanticPackage(entries).verify()["issues"], [])
 
+    def test_implicit_join_key_impacts_question_even_if_renamed_out_of_scope(self):
+        from workbench.scenario_contract import change_event, basis
+        scenario = {"asset_ids": ["child_parent"], "id": "query", "title": "review"}
+        know = {"scenarios": [scenario], "sources": []}
+        old = {"assets": copy.deepcopy(self.assets)}
+        new = {"assets": self.assets}
+        report = inspect_model(self.assets, [], asset_ids=scenario["asset_ids"])
+        self.assertIn("child_parent_id", report["required_asset_ids"])
+        self.assertNotIn("child_parent_id", report["declared_asset_ids"])
+        self.assertNotIn("parent_unrelated", report["required_asset_ids"])
+        reader = SemanticPackage(self.package()[0])
+        edges = reader.context(["child_parent"])["dependency_edges"]
+        self.assertTrue(any(e["from"] == "child_parent" and e["to"] == "child_parent_id"
+                            and e["edge_kind"] == "physical_join_key" for e in edges))
+        self.assertEqual(reader.path("child_parent", "child_parent_id")["steps"][0]["kind"], "physical_join_key")
+        original = basis(scenario, old, know)
+        self.fields[-1]["definition"] = "unrelated edit"
+        self.assertEqual(original, basis(scenario, new, know))
+        self.fields[1]["definition"] = "different meaning"
+        self.assertNotEqual(original, basis(scenario, new, know))
+        first = change_event(old, know, new, know, 2, "edit")
+        self.assertEqual(first["dependent_via"]["child_parent"], "child_parent_id")
+        self.fields[1]["properties"]["column"] = "different"
+        second = change_event(old, know, new, know, 3, "rename")
+        self.assertEqual(second["previous_dependent_via"]["child_parent"], "child_parent_id")
+        self.assertNotIn("child_parent", second["dependent_via"])
+        self.assertIn(["child_parent", "child_parent_id"], second["impacted_questions"][0]["paths"])
+        from workbench.knowledge import mark_dependents
+        self.fk["properties"]["execution"] = {"status": "passed"}
+        mark_dependents(self.assets, ["child_parent_id"], previous=old["assets"])
+        self.assertEqual(self.fk["properties"]["execution"]["status"], "stale")
+
+    def test_comparison_detects_evidence_format_and_recomputed_blocker(self):
+        self.fk["properties"]["from_fields"][1] = "typo"
+        sql = "CREATE TABLE child (tenant INTEGER, parent_id INTEGER);"
+        self.left["evidence"] = [{"source_id": "s", "revision": 1, "fragment_id": "f", "quote": sql}]
+        sources = [{"id": "s", "format": "txt", "revisions": [{"revision": 1, "sha256": "a" * 64,
+                    "parsed": {"fragments": [{"id": "f", "location": {"type": "ddl"}, "text": sql}]}}]}]
+        old = SemanticPackage(self.package(sources=sources, draft=True)[0])
+        sources[0]["format"] = "ddl"
+        new = SemanticPackage(self.package(sources=sources, draft=True)[0])
+        report = new.compare(old)
+        self.assertTrue(report["baseline"]["package_complete"])
+        self.assertFalse(report["target"]["package_complete"])
+        self.assertEqual(report["decision"], "needs_review")
+        keys = {a["asset_id"]: a["fields"] for a in report["changes"] if a["kind"] == "changed"}
+        self.assertIn("source_context", keys["child"])
+        self.assertIn("diagnostics", keys["child_parent"])
+        self.assertEqual(new.compare(old, asset_ids=["parent"])["decision"], "no_difference_detected")
+
     def test_incomplete_manual_column_inventory_discloses_unknown(self):
         assets = self.tables + [self.fk, self.fields[0]]
         validate_semantic_assets(assets)

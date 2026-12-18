@@ -76,8 +76,8 @@ def main(argv=None):
     material = commands.add_parser("import", help="Register material without overwriting the graph")
     material.add_argument("--file", required=True)
     material.add_argument("--encoding", choices=("utf-8-sig", "utf-16", "gb18030"), help="Text input encoding. Default: UTF-8 or UTF-16 BOM. Choose gb18030 for GBK exports.")
-    material.add_argument("--domain", default="")
-    material.add_argument("--scope", default="")
+    material.add_argument("--domain", help="Business domain of a new source. Omit or match it when updating.")
+    material.add_argument("--scope", help="Scope of a new source. Omit or match it when updating.")
     material.add_argument("--effective-from", help="Declared start date for this source revision (YYYY-MM-DD)")
     material.add_argument("--effective-to", help="Declared end date for this source revision (YYYY-MM-DD)")
     material.add_argument("--source-id")
@@ -129,6 +129,12 @@ def main(argv=None):
     scope.add_argument("--all", action="store_true", help="Include the full active graph")
     viewer.add_argument("--all-neighbors", action="store_true", help="Include every direct neighbor of --id")
     args = parser.parse_args(argv)
+    if args.command == "import":
+        for key in ("domain", "scope"):
+            value = getattr(args, key)
+            if value is not None and not value.strip():
+                material.error(f"--{key} needs a value. Omit it to keep the source identity / "
+                               f"--{key} 不能为空，沿用原来源时请省略此参数。")
     if args.command in {"state", "inspect", "relation-hints", "check", "impact", "receipt", "export", "handoff", "retire", "separate", "graph-image", "graph-view"} and not (Path(args.project) / "project.sqlite").is_file():
         print(json.dumps({"ok": False, "status": "project_not_found", "error": "No project.sqlite here; check --project or import a schema first / 未找到项目，请核对路径或先导入结构"}, ensure_ascii=False))
         return 2
@@ -231,7 +237,8 @@ def main(argv=None):
         elif args.command == "import":
             path = Path(args.file)
             result = service.import_material({**req, "filename": path.name, "content_base64": base64.b64encode(path.read_bytes()).decode(),
-                "domain": args.domain, "scope": args.scope, "language": args.language, "source_id": args.source_id, "distinct_source": args.distinct_source,
+                "domain": args.domain or "", "scope": args.scope or "", "language": args.language,
+                "source_id": args.source_id, "distinct_source": args.distinct_source,
                 **({"options": {"encoding": args.encoding}} if args.encoding else {}),
                 **{key: getattr(args, key) for key in ("effective_from", "effective_to") if getattr(args, key) is not None},
                 **({"source_key": args.source_key} if args.source_key is not None else {}),

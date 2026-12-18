@@ -1,6 +1,6 @@
-# AI Data Delivery · 0.3.10
+# AI Data Delivery · 0.4.0
 
-**Turn a database schema into a source-linked semantic model that another Agent can read offline.**
+**Build a semantic model from schemas and business evidence. When a rule changes, the next Agent can trace which conclusions to revisit offline.**
 
 [简体中文](README.zh-CN.md) · [Releases](https://github.com/franklinxkk/ai-data-delivery/releases) · [Security](SECURITY.md)
 
@@ -12,7 +12,7 @@ Extract the ZIP and enter the directory containing `requirements.txt` and `scrip
 python -m pip install -r requirements.txt
 ```
 
-To check the installation, run `python scripts/smoke.py`. It imports synthetic tables and reads the exported package in a temporary directory. Use the commands below to keep a model you can edit.
+To check the installation, run `python scripts/smoke.py`. It imports synthetic tables, exports a model and compares it with a single-table delivery in a temporary directory. Use the commands below to keep a model you can edit.
 
 Run the example in a fresh project directory. The import reads the supplied synthetic SQL as text and saves physical drafts. The export writes a new ZIP. The third command reads that ZIP in a separate process. These commands run locally without a server or model key.
 
@@ -48,10 +48,21 @@ The receipt gives `result.result.batch_id`. The Agent can use `task --batch BATC
 
 To review visually, run `python -X utf8 scripts/start.py --project "./work/transport"` and open the printed local URL. Click a table to inspect columns, or choose **New object** to create a business object. **Connect** takes the two endpoints in order and shows the direction before saving. **3D connections** opens the graph around a change. Stop the editor with **Ctrl+C**. To share that view offline, run `python scripts/knowledge.py --project "./work/transport" graph-view --out change.html` and review its included quotations before sharing.
 
+## Can we still use the earlier conclusion?
+
+Give the Agent two semantic packages from the same project and ask which metrics depend on a changed deadline. The reader needs neither the original project nor a database.
+
+```bash
+python -X utf8 scripts/semantic_read.py --package "current.zip" compare --baseline "previous.zip"
+```
+
+Suppose a deadline drops from ten days to five. An exception still says twelve days and cites a two-day extension. The reader flags the changed rule and its dependent exception. The Agent checks the original passages, derives seven days under the new rule, and checks whether it applies to work already in progress. An item missing from one delivery may simply be outside its scope. [Read the comparison](references/agent-reader.md#compare-deliveries)
+
 ## Common questions
 
 | What happened? | What to do |
 | --- | --- |
+| Same filename in different jurisdictions or domains | Select by domain, scope and revision. For an update, omit `--domain` and `--scope` or match the registered values. For a separate origin, remove `--source-id` and `--source-key` and use `--distinct-source`. |
 | Installation must work offline | On a connected machine with matching OS, architecture and Python version, run `python -m pip download --only-binary=:all: -r requirements.txt -d wheels`. Transfer the wheels, then run `python -m pip install --no-index --find-links ./wheels -r requirements.txt` at the destination. |
 | The authoring CLI returned `argument_error` | Put global options such as `--project`, `--language zh`, `--revision` and `--progress` before the command. Put `--file`, `--seed-draft` or `--out` after their respective command. `--progress` writes stage events to stderr and keeps one JSON receipt on stdout. |
 | The model already exists, or the SQL changed | Reopen the same project. Omit `--seed-draft` on subsequent imports and review the changes. For recurring DDL exports use a stable `--source-key` from first import, or use `--source-id` for a registered source. For GBK text use `import --encoding gb18030 --file FILE`. |

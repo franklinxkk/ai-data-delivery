@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Compare two verified offline deliveries from the same project with `semantic_read.py --package CURRENT.zip compare --baseline PREVIOUS.zip`. Inspect changed fields, evidence, question and selection differences, redirects and affected definitions. Narrow to roots with repeatable `--id`.
+- 保存回执保留新旧依赖路径，未登记问题也可追踪。组合外键字段参与问题验收依据、变更影响、建模检查与离线追溯。
+- 修复同一来源更新及重复导入时忽略领域或范围差异的问题。工作台区分同名资料与不同修订。CLI 不再接受显式空白的领域或范围参数，沿用原值时可省略。
+- Summary reads omit evidence quotes from parser warnings and conflict diagnostics. Malformed draft evidence remains a visible gap. Subgraph exports preserve unknown original parsing coverage. Existing semantic-package 1.0 and 1.1 files remain readable.
+
 ## 0.3.10
 
 - 3D 关系图与 2D 编辑器共用浅色背景和青绿色选中态。原文和标识按需展开，先看业务含义和直接关系。触屏提供双指缩放提示。

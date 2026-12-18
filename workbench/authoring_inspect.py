@@ -6,7 +6,7 @@ They never add dependencies, infer a join, confirm knowledge or execute SQL.
 from collections import Counter
 import copy
 
-from workbench.semantic_package import PackageError, asset_dependencies, count_grain_review
+from workbench.semantic_package import PackageError, _closure, count_grain_review
 
 
 def evidence_origin(asset, sources):
@@ -68,6 +68,15 @@ def modeling_guidance(stage, assets, knowledge, event, result):
                              "related_ids": problem["asset_ids"][:5]}
                     focus = root
                     break
+    if not issue and event and (event.get("dependent_via") or event.get("previous_dependent_via")):
+        from workbench.semantic_changes import impact_path
+        side = "dependent_via" if event["dependent_via"] else "previous_dependent_via"
+        via = event[side]
+        aid = next(iter(via))
+        path = impact_path(via, aid)
+        issue = {"kind": "review_dependents", "asset_id": aid, "path": path,
+                 "path_source": side, "count": len(event["dependent_via"].keys() | event["previous_dependent_via"].keys()),
+                 "detail": "Check derived values against the changed evidence / 沿依赖核对原文并复算旧结论，未自动改写。"}
     if result.get("seeded") and not issue:
         # A schema import has no operator-selected subject. Open the table overview.
         focus = None
@@ -90,16 +99,11 @@ def inspect_model(assets, sources, *, asset_ids=None):
                                [a['id'] for a in assets if a.get('status') != 'retired']))
     if any(not isinstance(aid, str) or aid not in index for aid in roots):
         raise PackageError('UNKNOWN_ASSET', 'Choose actual asset IDs from state --summary / 请使用摘要中的实际资产 ID')
-    required, missing, queue = set(), [], list(roots)
-    while queue:
-        aid = queue.pop()
-        if aid in required:
-            continue
-        if aid not in index:
-            missing.append(aid)
-            continue
-        required.add(aid)
-        queue.extend(asset_dependencies(index[aid]))
+    required, gaps = _closure(index, roots, {})
+    # A recipient will get inferred physical join keys, but authors still need
+    # to know which of them have no explicit binding in the selected graph.
+    declared, _ = _closure(index, roots, {}, include_join_keys=False)
+    missing = [gap["dependency"] for gap in gaps]
     issues = []
 
     def issue(code, ids, message, *, severity='advisory', **extra):
@@ -159,7 +163,7 @@ def inspect_model(assets, sources, *, asset_ids=None):
                     matches = [fid for fid, tables in field_tables.items() if table_id in tables
                                and index[fid].get("status") != "retired"
                                and index[fid].get("properties", {}).get("column") == column]
-                    needed += [fid for fid in matches if fid not in required]
+                    needed += [fid for fid in matches if fid not in declared]
             if needed:
                 issue('JOIN_KEYS_OUTSIDE_CONTEXT', needed,
                       'Some key fields are outside the explicitly selected graph; scoped export includes them / '
@@ -238,6 +242,7 @@ def inspect_model(assets, sources, *, asset_ids=None):
     blockers = sum(i['severity'] == 'blocker' for i in issues)
     return {'status': 'empty' if not roots else 'needs_review' if issues else 'ready_for_review', 'read_only': True,
             'business_coverage': 'not_verified', 'roots': roots, 'required_asset_ids': sorted(required),
+            'declared_asset_ids': sorted(declared),
             'counts': dict(Counter(index[aid]['kind'] for aid in required)),
             'blockers': blockers, 'issues': issues, 'changed_evidence': changed_evidence,
             'next_step': 'Review relevant issues, batch edit authorized assets, then export selected roots / '

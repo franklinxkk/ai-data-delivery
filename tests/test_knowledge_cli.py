@@ -113,6 +113,51 @@ class KnowledgeCliTests(unittest.TestCase):
         updated = prepare()["related_sources"][0]
         self.assertEqual((updated["revision"], updated["effective_from"]), (2, "2026-01-01"))
 
+    def test_source_identity_survives_duplicates_updates_and_independent_comparison(self):
+        path = self.root / "复查期限.txt"
+        path.write_text("企业须在十日内完成复查。", encoding="utf8")
+        def register(*flags, code=0):
+            result = self.run_cli("import", "--file", str(path), *flags, code=code)
+            return result["error"] if code else result["result"]["result"]
+        source_id = register("--scope", "甲区", "--domain", "交通")["source_id"]
+        existing = ("--source-id", source_id)
+        changed = ("--scope", "乙区", "--domain", "安监")
+        before = self.run_cli("state")["result"]
+        for locator in ((), existing):
+            reason = register(*locator, *changed, code=2)
+            for needle in (source_id, "scope", "甲区", "乙区", "domain", "交通", "安监", "--distinct-source"):
+                self.assertIn(needle, reason)
+        self.assertIn("--source-id", register(*existing, "--distinct-source", code=2))
+        self.assertIn("--scope", register(*existing, "--scope", "", code=2))
+        path.write_text("企业须在五日内完成复查。", encoding="utf8")
+        self.assertIn("乙区", register(*existing, "--scope", "乙区", code=2))
+        after = self.run_cli("state")["result"]
+        for key in ("revision", "sources", "batches", "groups"):
+            self.assertEqual(before[key], after[key])
+        update = register(*existing)
+        self.assertEqual(update["source_id"], source_id)
+        self.assertTrue(register("--scope", "甲区")["duplicate"])
+        other = register(*changed, "--distinct-source")
+        self.assertNotEqual(source_id, other["source_id"])
+        task = self.run_cli("task", "--batch", update["batch_id"], "--compare-source", other["source_id"])
+        self.assertEqual([(s["scope"], s["domain"], s["revision"]) for s in task["result"]["result"]["materials"]],
+                         [("甲区", "交通", 2), ("乙区", "安监", 1)])
+
+    def test_logical_ddl_identity_cannot_be_relabelled(self):
+        path = self.root / "结构.sql"
+        path.write_text("CREATE TABLE fleet(id INTEGER);", encoding="utf8")
+        args = ("import", "--file", str(path), "--source-key", "transport/main")
+        original = self.run_cli(*args, "--scope", "甲区")["result"]["result"]
+        self.assertIn("安监", self.run_cli(*args, "--domain", "安监", code=2)["error"])
+        path.write_text("CREATE TABLE fleet(id INTEGER, name TEXT);", encoding="utf8")
+        failure = self.run_cli(*args, "--scope", "乙区", code=2)
+        for term in ("--source-key", "甲区", "乙区"):
+            self.assertIn(term, failure["error"])
+        updated = self.run_cli(*args)["result"]["result"]
+        self.assertEqual(updated["source_id"], original["source_id"])
+        source, = self.run_cli("state")["result"]["sources"]
+        self.assertEqual((source["current_revision"], source["scope"], source["domain"]), (2, "甲区", ""))
+
     def test_material_discovery_discloses_unread_fragments_and_full_comparison_still_reads_them(self):
         target = self.root / "标准.txt"
         target.write_text("编制年度维保计划。", encoding="utf8")

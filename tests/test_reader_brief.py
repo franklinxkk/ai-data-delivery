@@ -10,9 +10,10 @@ import unittest
 import zipfile
 
 from test_query_control import package, fixture
+from test_semantic_package import fixture as source_fixture
 import test_query_control as helper_module
 from workbench.semantic_package import SemanticPackage, build_package
-from workbench.query_control import semantic_fingerprint
+from workbench.query_control import digest, semantic_fingerprint
 
 
 class BriefTests(unittest.TestCase):
@@ -28,6 +29,67 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(r['evidence_read_by_consumer'], 'not_established')
         self.assertEqual({x['asset_id'] for x in r['evidence_index']}, set(r['context']['required_asset_ids']))
         self.assertNotIn('quote', json.dumps(r['context']['evidence']))
+
+    def test_source_warning_keeps_locator_and_diagnostic_without_repeating_quotation(self):
+        assets, sources = source_fixture()
+        sources[0]['revisions'][0]['parsed'].update(status='partial', warnings=['Page 2 unreadable'])
+        task = fixture()[1]
+        task.update(asset_ids=['rule'], intent='explain', question='Who maintains the vehicle?')
+        raw, _ = build_package(assets, sources, project_id='warning', revision=1, asset_ids=['rule'], task=task)
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            p = SemanticPackage({n: z.read(n) for n in z.namelist()})
+        original = p.sources('rule')['evidence'][0]
+        quote = original['assertion']['quote']
+        for context in (p.context(['rule'], detail='summary'),
+                        p.resolve(task['question'], asset_ids=['rule'], detail='summary')['context'],
+                        p.task()['context'], p.brief()['context']):
+            self.assertNotIn(quote, json.dumps(context, ensure_ascii=False))
+            warning = context['source_warnings'][0]
+            self.assertEqual(warning['parse']['warnings'], ['Page 2 unreadable'])
+            self.assertEqual(warning['assertion'], {k: v for k, v in original['assertion'].items() if k != 'quote'})
+        self.assertEqual(p.task(detail='full')['context']['source_warnings'][0]['assertion']['quote'], quote)
+        self.assertEqual(p.sources('rule')['evidence'][0], original)
+
+    def test_conflict_summary_preserves_decision_and_separates_stored_control_from_projection(self):
+        rows, task = fixture()
+        metric = rows[-2]
+        metric['status'] = 'draft'
+        metric['scope'] = {'quote': 'business scope'}
+        conflict = {'claims': [{'quote': 'quoted claim', 'claim': 'exclude pending'}]}
+        metric['properties'].update(exclusions='None', unresolved_conflicts=conflict,
+            conflict_resolutions=[{'previous': {'quote': 'previous quotation'}, 'decision': 'earlier ruling'}])
+        metric['evidence'][0]['quote'] = 'Exclude pending refunds.'
+        p, _, _ = package(rows, task, draft=True)
+        stored = p.control()
+        self.assertEqual(stored['gaps'][0]['quote'], metric['evidence'][0]['quote'])
+        for expected in (None, 'another-snapshot'):
+            brief = p.brief(expected_snapshot=expected)
+            control = brief['control']
+            for text in ('quoted claim', 'previous quotation', 'Exclude pending refunds.'):
+                self.assertNotIn(text, json.dumps(brief))
+            self.assertEqual(brief['decision'], 'needs_review')
+            self.assertEqual(control['decision'], 'blocked')
+            self.assertEqual(control['stored_control_sha256'], stored['control_sha256'])
+            self.assertEqual(control['control_sha256'], digest({k: v for k, v in control.items()
+                if k not in {'status', 'control_sha256'}}))
+            self.assertEqual([b['code'] for b in control['blockers']],
+                             [b['code'] for b in p.control(expected_snapshot=expected)['blockers']])
+            summary = brief['context']['assets'][0]
+            self.assertEqual(summary['scope'], metric['scope'])
+            self.assertEqual(summary['properties']['conflict_resolutions'][0]['decision'], 'earlier ruling')
+            self.assertEqual(summary['properties']['unresolved_conflicts']['claims'][0]['claim'], 'exclude pending')
+        self.assertEqual(p.control(), stored)
+        self.assertEqual(p.task(detail='full')['context']['assets'][0], metric)
+
+    def test_malformed_evidence_stays_a_reviewable_gap_on_draft_reads(self):
+        rows, task = fixture()
+        rows[-2]["evidence"] = ["malformed statement"]
+        p, _, _ = package(rows, task, draft=True)
+        brief = p.brief()
+        self.assertEqual(brief["decision"], "needs_review")
+        self.assertIn("INVALID_EVIDENCE", [gap["code"] for gap in brief["context"]["gaps"]])
+        self.assertNotIn("malformed statement", json.dumps(brief))
+        self.assertEqual(p.task(detail="full")["context"]["assets"][0]["evidence"], ["malformed statement"])
 
     def test_pagination_retains_every_required_identity_without_claiming_complete(self):
         p, _, _ = package()
