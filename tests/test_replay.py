@@ -172,9 +172,14 @@ class CorrectionTests(unittest.TestCase):
         self.assertFalse(diff["ready"])
         self.assertEqual(self.apply(req, 2, "failed", 2)["details"]["code"], "REVIEW_CONTEXT")
         patch(2, {"knowledge_gaps": [], "scope_limits": [field]})
+        self.apply({**req, "properties": {"scope_limits": "invalid"}}, 3, "bad-limit", 2)
+        req["properties"] = {"scope_limits": [field, "无完整名录"]}
+        pp = self.cli(*self.r, "preview", "--file", self.save("limit", req))["result"]["diff"]
+        self.assertEqual(pp["previous_metric_limits"], [field])
         self.apply(req, 3, "ok")
         self.cli(*self.k, "export", "--out", "m.zip")
-        self.assertEqual(self.execute("m.zip")["result"]["scope_limits"], [{"asset_id": "m", "message": field}])
+        self.assertEqual(self.execute("m.zip")["result"]["scope_limits"],
+                         [{"asset_id": "m", "message": field}, {"asset_id": "m", "message": "无完整名录"}])
 
     def test_correction_cites_one_current_source_or_rolls_back(self):
         req = self.proposal(PLAN, OLD, citation={"source": "更正.txt"})

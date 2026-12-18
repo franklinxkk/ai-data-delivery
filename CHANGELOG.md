@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+
+- Allow a correction to update superseded metric scope notes in the same transaction as the ruling and its counterexamples. Preview shows previous notes. Unresolved prerequisites remain protected.
+
 ## 0.5.1
 
 - Surface declared knowledge gaps before saving replay plans and during capture previews. Keep explicit scope limits attached to their definitions and return them with the affected offline calculations.

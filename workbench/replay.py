@@ -211,10 +211,15 @@ def prepare(sem, know, correction):
         raise ValueError("add_refs 须为已有资产 ID 列表")
     updated["refs"] = list(dict.fromkeys(updated["refs"] + [text(x, "ref") for x in refs]))
     extra = correction.get("properties", {})
-    allowed = {"grain", "unit", "inclusions", "exclusions", "time_scope", "expression"}
+    allowed = {"grain", "unit", "inclusions", "exclusions", "time_scope", "expression", "scope_limits"}
     if not isinstance(extra, dict) or set(extra) - allowed:
         raise ValueError(f"可同步更新的指标属性 {sorted(allowed)}")
-    props.update({k: text(v, k) for k, v in extra.items()})
+    for k, v in extra.items():
+        if k == "scope_limits":
+            from workbench.semantic_package import _strings
+            props[k] = list(_strings(v, k))
+        else:
+            props[k] = text(v, k)
     plan = correction["plan"]
     validate_plan(plan)
     old = props.get("replay")
@@ -271,6 +276,7 @@ def prepare(sem, know, correction):
         if "actual" in before and "actual" in after:
             after["change"] = difference(before["actual"], after["actual"])
     return list(changes.values()), cases, {"metric": aid, "prior": prior, "proposed": proposed, **boundaries,
+                            "previous_metric_limits": metric["properties"].get("scope_limits", []),
                             "ready": not boundaries["blocking_gaps"] and all(t["status"] == "matched" for t in proposed),
                             "matched": all(t["status"] == "matched" for t in proposed),
                             "superseded": supersede}

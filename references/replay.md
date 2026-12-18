@@ -42,6 +42,8 @@ python -X utf8 scripts/knowledge.py --project DIR export --id m --out corrected.
 
 ### 有正式更正文件时只提交一次
 
+若旧指标说明中有已被本次决定解决的限制，将仍适用的完整文字列表放进修正文件的 `properties.scope_limits`。预览并排返回原列表 previous_metric_limits 和新范围内所有对象的 scope_limits。省略该属性沿用原值。不要删除其他未知项，计算所需的 knowledge_gaps 仍须单独查清。
+
 先用 knowledge.py import 登记材料。直接在 fix.json 增加 `"citation":{"source":"纠正.txt"}`，以 reason 为精确引文。理由是概述时，在 citation 内另填 quote 指定原话。支持与 capture 相同的 source_id 和 fragment_id 消歧。若上游规则新增引用，可在对应的 rules 项内写 `"add_refs":["站点映射ID"]`。若条文与执行要求完全一致，可省略该项的 requirement，沿用 definition。无需先单独修改模型。保存时同一项目修订内核对原文、规则、引用、口径及样例，定位不唯一或结果不符时整批不写入。
 
 ## 独立接手
