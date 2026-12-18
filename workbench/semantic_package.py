@@ -121,6 +121,7 @@ def _asset_index(assets):
         if not isinstance(asset.get("properties", {}), dict) or not isinstance(asset.get("evidence", []), list):
             raise PackageError("INVALID_MODEL", "properties/evidence 容器无效", asset_id=aid)
         _strings(asset.get("properties", {}).get("knowledge_gaps", []), f"{aid}.properties.knowledge_gaps")
+        _strings(asset.get("properties", {}).get("scope_limits", []), f"{aid}.properties.scope_limits")
         if "replay" in asset.get("properties", {}):
             from workbench.replay import validate_plan
             if asset["kind"] != "metric" or "query_plan" in asset["properties"]:

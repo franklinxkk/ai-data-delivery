@@ -156,6 +156,36 @@ class CorrectionTests(unittest.TestCase):
         self.assertEqual(self.cli(*self.r, "check", code=1)["result"]["checks"][0]["status"], "stale")
         self.cli(*self.k, "export", "--out", "stale.zip", code=2)
 
+    def test_known_gap_flagged_before_first_write_and_limits_survive(self):
+        field = "区域和完整性由输入提供方保证，本次仅核算给定范围"
+        req = self.proposal(PLAN, OLD)
+        def patch(revision, context, *args):
+            data = {"patch": {"m": {"properties": context}}}
+            return self.cli("capture", "--project", "p", "--revision", str(revision),
+                            "--file", self.save("notes", data), "--confirm", *args)
+        gap = {"knowledge_gaps": ["交易号是否为正确去重对象"]}
+        preview = patch(1, gap, "--preview")["result"]
+        self.assertEqual(preview["metric_context"]["m"]["blocking_gaps"][0]["asset_id"], "m")
+        patch(1, gap)
+        diff = self.cli(*self.r, "preview", "--file", self.save("fix", req), code=1)["result"]["diff"]
+        self.assertTrue(diff["matched"])
+        self.assertFalse(diff["ready"])
+        self.assertEqual(self.apply(req, 2, "failed", 2)["details"]["code"], "REVIEW_CONTEXT")
+        patch(2, {"knowledge_gaps": [], "scope_limits": [field]})
+        self.apply(req, 3, "ok")
+        self.cli(*self.k, "export", "--out", "m.zip")
+        self.assertEqual(self.execute("m.zip")["result"]["scope_limits"], [{"asset_id": "m", "message": field}])
+
+    def test_correction_cites_one_current_source_or_rolls_back(self):
+        req = self.proposal(PLAN, OLD, citation={"source": "更正.txt"})
+        (self.d/"更正.txt").write_text(req["reason"], "utf8")
+        self.cli(*self.k, "import", "--file", "更正.txt")
+        self.assertEqual(self.apply({**req, "reason": "不存在的引文"}, 2, "bad", 2)["details"]["code"], "QUOTE_SELECTION")
+        self.apply(req, 2, "ok")
+        self.cli(*self.k, "export", "--out", "m.zip")
+        stored = read_package(self.d/"m.zip").index["m"]["evidence"]
+        self.assertEqual([(e["revision"], e["quote"]) for e in stored if "source_id" in e], [(1, req["reason"])])
+
     def test_dates_duplicates_absence_and_conflicting_overrides(self):
         self.assertEqual(members(CHANGE, ROWS, *PERIOD), NEW)
         self.assertEqual(members(CHANGE, ROWS, "2026-02-01", "2026-03-01"), {})

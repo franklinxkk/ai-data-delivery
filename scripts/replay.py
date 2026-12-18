@@ -12,7 +12,8 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from workbench.knowledge import KnowledgeService, containers
-from workbench.replay import ENGINE, canonical, check_period, checks, difference, fingerprint, members, prepare
+from workbench.replay import (ENGINE, canonical, check_period, checks, context_boundaries,
+                              difference, fingerprint, members, prepare)
 from workbench.scenario_contract import closure
 from workbench.semantic_package import PackageError, read_package
 from workbench.store import Conflict, Store
@@ -76,6 +77,7 @@ def run(args):
               "model_sha256": package.manifest["model_sha256"], "plan_sha256": fingerprint(plan),
               "rows": len(rows), "members": groups, "counts": {k: len(v) for k, v in groups.items()},
               "source_warning_ids": sorted(warnings),
+              "scope_limits": context_boundaries(package.index[i] for i in sorted(required))["scope_limits"],
               "answer_verified": False, "is_latest": "unknown_offline",
               "boundary": "仅复算所给本地数据，未核验数据完整性、外部执行或业务适用性"}
     if args.baseline:
@@ -155,7 +157,7 @@ def main():
                           "current_dependencies": list(scope), "proposed_ids": sorted(changed),
                           "affected_questions": [s["id"] for s in know["scenarios"]
                                                  if changed.intersection(closure(sem, s["asset_ids"]))]}
-                ok = diff["matched"]
+                ok = diff["ready"]
             else:
                 if args.revision is None:
                     raise ValueError("请先 preview，核对逐笔差异后使用原 --revision")

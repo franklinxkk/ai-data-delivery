@@ -4,6 +4,8 @@ Use this path for a distinct set of object IDs per group over a local date range
 
 ## 保存决定前先对照一笔
 
+在 capture 的预览结果看 `metric_context`。无法确定统计日期、对象或归属等会改变结果的问题放在依赖对象的 `properties.knowledge_gaps`。有未解决项时，复算预览会给出 blocking_gaps，即使样例 matched 也不能 apply。与本次取值无关、必须说明给接手人的限制（如只统计传入的样本，无法验证数据完整性）可用同一对象的 `properties.scope_limits` 文本列表，复算时会列出原对象和限制。不要移走或降级真正影响本次结果的缺口。
+
 已有本体时直接用原指标。没有时可用 [capture](capture.md) 从访谈、表结构和已确认的决定建立指标、实体、关系、业务规则和实际字段映射。指标的 `refs` 指向所需规则与映射。先核实业务范围、字段来源和适用时间。仅在用户明确纠正或已有确认依据时提交，Agent 代填 ID 和计划。
 
 例如分站统计交易，通常按服务站，三月起合作渠道按销售店。反例中，前两笔调换归属，总数没变。第三笔能揭示把所有渠道都改为销售店的错误。将下列示例按实际项目替换为 `fix.json`。其中 `m` 是已确认的指标 ID。初次登记也使用同一流程。
@@ -37,6 +39,10 @@ python -X utf8 scripts/knowledge.py --project DIR export --id m --out corrected.
 ```
 
 用 preview 的原修订号替换 N，OP 为本次唯一操作 ID。结果未知时用相同输入和 OP 重试。预览计算新旧样例和可能受影响的问题。保存还会做图谱、证据及并发校验。若旧版没有计划，prior 为空。样例差异 added 指计划多出的对象，removed 指漏掉的对象。检查失败先查原始字段和决定，未登记、已失败或过时的复算会阻断相应正式交付。
+
+### 有正式更正文件时只提交一次
+
+先用 knowledge.py import 登记材料。直接在 fix.json 增加 `"citation":{"source":"纠正.txt"}`，以 reason 为精确引文。理由是概述时，在 citation 内另填 quote 指定原话。支持与 capture 相同的 source_id 和 fragment_id 消歧。若上游规则新增引用，可在对应的 rules 项内写 `"add_refs":["站点映射ID"]`。若条文与执行要求完全一致，可省略该项的 requirement，沿用 definition。无需先单独修改模型。保存时同一项目修订内核对原文、规则、引用、口径及样例，定位不唯一或结果不符时整批不写入。
 
 ## 独立接手
 

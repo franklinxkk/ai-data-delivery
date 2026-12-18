@@ -1138,6 +1138,10 @@ class KnowledgeService:
             if correction is not None:
                 from workbench.replay import prepare, plan_basis
                 value, cases, replay = prepare(sem, know, correction)
+                if replay["blocking_gaps"]:
+                    from workbench.semantic_package import PackageError
+                    raise PackageError("REVIEW_CONTEXT", "先核对会影响计算的依赖缺口。保留未知，明确本次适用范围后再复算",
+                                       gaps=replay["blocking_gaps"])
                 if not replay["matched"]:
                     from workbench.semantic_package import PackageError
                     raise PackageError("REPLAY_MISMATCH", "样例结果与预期不符，未保存。请核对逐笔差异和原始依据",

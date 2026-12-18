@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- Surface declared knowledge gaps before saving replay plans and during capture previews. Keep explicit scope limits attached to their definitions and return them with the affected offline calculations.
+- Use one correction to attach an exact source citation and update the selected metric, upstream rule references and local examples together.
+
 ## 0.5.0
 
 - Capture scoped objects, relationships, physical mappings and exact material citations in one previewable batch with `scripts/capture.py`. Re-cite unchanged paragraphs after review with `knowledge.py review-source`.

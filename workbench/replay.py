@@ -124,6 +124,17 @@ def applicable(sem, aid):
     return [a for a in sem["assets"] if a["id"] in ids]
 
 
+def context_boundaries(assets):
+    """Keep unverified prerequisites separate from declared limits of an answer."""
+    gaps, limits = [], []
+    for a in assets:
+        props = a.get("properties", {})
+        for key, target in (("knowledge_gaps", gaps), ("scope_limits", limits)):
+            for note in props.get(key, []):
+                target.append({"asset_id": a["id"], "message": note})
+    return {"blocking_gaps": gaps, "scope_limits": limits}
+
+
 def evaluate(plan, cases, assets):
     results = []
     for case in cases:
@@ -154,17 +165,22 @@ def checks(sem, know, ids=None, *, detail=False):
         if previous is None and plan is None:
             continue
         cases = previous["cases"] if previous else []
-        tests = evaluate(plan, cases, applicable(sem, aid)) if cases else []
+        assets = applicable(sem, aid)
+        boundaries = context_boundaries(assets)
+        tests = evaluate(plan, cases, assets) if cases else []
         if not cases:
             status = "no_examples"
         elif any(t["status"] != "matched" for t in tests):
             status = "failed"
+        elif boundaries["blocking_gaps"]:
+            status = "needs_review"
         elif previous["basis"] != plan_basis(sem, know, aid):
             status = "stale"
         else:
             status = "matched"
         result.append({"metric": aid, "status": status, "examples": len(cases),
                        "mismatches": sum(t["status"] != "matched" for t in tests),
+                       **boundaries,
                        **({"results": tests} if detail else {})})
     return result
 
@@ -172,7 +188,7 @@ def checks(sem, know, ids=None, *, detail=False):
 def prepare(sem, know, correction):
     """Work from the current metric. Corrections never drop another person's properties."""
     schema(correction, ("metric", "actor", "reason", "definition", "plan"),
-           ("cases", "properties", "add_refs", "supersede", "rules"))
+           ("cases", "properties", "add_refs", "supersede", "rules", "citation"))
     aid = text(correction["metric"], "metric")
     metric = next((a for a in sem["assets"] if a["id"] == aid and a["kind"] == "metric"), None)
     if metric is None or metric["status"] != "confirmed":
@@ -182,8 +198,14 @@ def prepare(sem, know, correction):
     if "query_plan" in props:
         raise ValueError("此指标已有 query_plan，请核对原查询绑定和实际结果，避免维护两套算法")
     updated["definition"] = text(correction["definition"], "definition")
-    updated["evidence"].append({"type": "manual", "actor": text(correction["actor"], "actor"),
-                                "quote": text(correction["reason"], "reason")})
+    evidence = [{"type": "manual", "actor": text(correction["actor"], "actor"),
+                 "quote": text(correction["reason"], "reason")}]
+    if "citation" in correction:
+        from workbench.citation import locate
+        locator = correction["citation"]
+        schema(locator, (), ("source", "source_id", "fragment_id", "quote"))
+        evidence.append(locate("correction", {"quote": correction["reason"], **locator}, know["sources"]))
+    updated["evidence"].extend(copy.deepcopy(evidence))
     refs = correction.get("add_refs", [])
     if not isinstance(refs, list):
         raise ValueError("add_refs 须为已有资产 ID 列表")
@@ -225,22 +247,30 @@ def prepare(sem, know, correction):
     changes = {aid: updated}
     allowed_rules = closure(sem, [aid])
     for rid, patch in patches.items():
-        schema(patch, ("definition", "condition", "requirement"))
+        schema(patch, ("definition", "condition"), ("requirement", "add_refs"))
         rule = next((a for a in sem["assets"] if a["id"] == rid), None)
         if (rid not in allowed_rules or not rule or rule["kind"] != "rule" or
                 rule["status"] != "confirmed" or rule["domain"] != metric["domain"] or rule["scope"] != metric["scope"]):
             raise ValueError(f"{rid} 不是同范围已确认的上游规则，请先在图谱中核对")
         changed = copy.deepcopy(rule)
         changed["definition"] = text(patch["definition"], "definition")
-        changed["properties"].update({k: text(patch[k], k) for k in ("condition", "requirement")})
-        changed["evidence"].append(copy.deepcopy(updated["evidence"][-1]))
+        changed["properties"].update(condition=text(patch["condition"], "condition"),
+                                     requirement=text(patch.get("requirement", patch["definition"]), "requirement"))
+        added = patch.get("add_refs", [])
+        if not isinstance(added, list):
+            raise ValueError(f"{rid} 的 add_refs 须为已有资产 ID 列表")
+        changed["refs"] = list(dict.fromkeys(changed["refs"] + [text(x, "ref") for x in added]))
+        changed["evidence"].extend(copy.deepcopy(evidence))
         changes[rid] = changed
     proposed_sem = {**sem, "assets": [changes.get(a["id"], a) for a in sem["assets"]]}
-    proposed = evaluate(plan, cases, applicable(proposed_sem, aid))
+    assets = applicable(proposed_sem, aid)
+    boundaries = context_boundaries(assets)
+    proposed = evaluate(plan, cases, assets)
     prior = evaluate(old, cases, applicable(sem, aid)) if old else []
     for before, after in zip(prior, proposed):
         if "actual" in before and "actual" in after:
             after["change"] = difference(before["actual"], after["actual"])
-    return list(changes.values()), cases, {"metric": aid, "prior": prior, "proposed": proposed,
+    return list(changes.values()), cases, {"metric": aid, "prior": prior, "proposed": proposed, **boundaries,
+                            "ready": not boundaries["blocking_gaps"] and all(t["status"] == "matched" for t in proposed),
                             "matched": all(t["status"] == "matched" for t in proposed),
                             "superseded": supersede}

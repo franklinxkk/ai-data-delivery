@@ -6,6 +6,8 @@ Use `scripts/capture.py` when a field engineer has imported a schema and busines
 
 ## 从已导入材料建模
 
+预览新建指标时查看 `result.metric_context`。在有依据的对象上，`properties.knowledge_gaps` 保留影响计算的待核事项，`properties.scope_limits` 写明本次结果不涵盖哪些事实。两者都用文本列表。后者会随 [离线复算](replay.md) 返回。若未知事实能改变当前统计结果，保留为缺口并先核对。
+
 在 Skill 目录运行下列命令。使用空的演练项目，真实项目直接接着已有导入结果做。下例的人工声明仅供合成演练，实际声明须来自有权确认的人员。
 
 ```bash
