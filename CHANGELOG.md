@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- Capture scoped objects, relationships, physical mappings and exact material citations in one previewable batch with `scripts/capture.py`. Re-cite unchanged paragraphs after review with `knowledge.py review-source`.
+- Save a corrected grouped distinct-count metric, related rules and local counterexamples together. Compare member sets across snapshots or against supplied results with `scripts/replay.py`. Stale or failing registered examples block confirmed export in the affected scope.
+- Carry confirmed same-domain, same-scope directed dependencies through model inspection, impact analysis and scoped exports. Review mixed material additions and removals alongside the cited paragraph.
+- Optional `handoff --share-review` adds per-example author status in task format 1.1. The default task remains 1.0. Existing snapshots retain their delivered scope.
+
 ## 0.4.0
 
 - Compare two verified offline deliveries from the same project with `semantic_read.py --package CURRENT.zip compare --baseline PREVIOUS.zip`. Inspect changed fields, evidence, question and selection differences, redirects and affected definitions. Narrow to roots with repeatable `--id`.

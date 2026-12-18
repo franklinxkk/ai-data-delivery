@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.4.0
+# AI Data Delivery · 0.5.0
+
+**Turn a corrected row into a regression example the next agent can use.** [Capture an evidence-linked ontology](references/capture.md) from interviews and schema. [Replay a grouped distinct count](references/replay.md) on fresh local records and catch changed membership even when totals match.
 
 **Build a semantic model from schemas and business evidence. When a rule changes, the next Agent can trace which conclusions to revisit offline.**
 

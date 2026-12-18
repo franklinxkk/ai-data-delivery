@@ -18,7 +18,11 @@ Before authoring, identify the smallest useful meaning: business object and iden
 
 For a metric, use the exact required keys `unit`, `grain`, `inclusions`, `exclusions`, `time_scope`, each describing its own meaning briefly. For example, a fictional monthly paid-order metric could have `inclusions: "paid orders"`, `exclusions: "cancelled orders"`, `time_scope: "paid_day in July 2025"`; actual values must come from the user's policy. Copying the whole policy into every key leaves the meaning unstructured. Put business relationships in `relation` assets with evidence and a meaningful predicate. A physical foreign key establishes a reference, not ownership or authority. Describe cardinality, aggregation order or temporal conditions when the supplied policy makes them relevant; otherwise record the gap.
 
-**The root is what the recipient will read.** Its `refs` must include the definitions, fields, mappings, relations and rules actually needed for the task, including connection keys and fields on secondary tables. A field that appears only in SQL text or elsewhere in the full package is not a declared dependency. Reuse existing IDs; do not copy a physical field into a second source of truth.
+**The root is what the recipient will read.** Declare each prerequisite once. Use `refs` for necessary definitions, fields, mappings, relations and rules, including connection keys and fields on secondary tables. A field mentioned only in SQL text or elsewhere in the full graph stays outside that declaration. Reuse existing IDs.
+
+For example, a confirmed `relation` with `relation_type: depends_on`, `from: overdue_count` and `to: deadline` makes the count depend on the rule. If both endpoints and the relation share the same domain and scope, the package includes the relation ID in the count’s `refs` automatically. The live graph retains the single edge. Changes to the rule or the edge affect the saved question. A link awaiting source review still requires review. Draft, retired, reverse and ordinary descriptive edges do not automatically expand a slice. Use `business` for a descriptive relation.
+
+For `DEPENDENCY_SCOPE_REVIEW`, check the relation and both endpoints. If the wider scope is required and authorized, include the relation ID in the origin’s `refs` or its query binding. Otherwise correct the link or narrow the definition. A draft can carry the unresolved scope warning without including the unselected target. Old snapshots keep their original declared references, even when re-exported. Regenerate from the project to include previously omitted prerequisites.
 
 Examples of dependency checks, not default policies:
 
@@ -48,7 +52,7 @@ An edit without `--confirm` saves drafts. After review, when the user or operato
 
 When a formal candidate decision is wanted, use existing `propose --batch ID --file GROUPS.json` and `review --group ID --action accept --reason TEXT` instead. Do not force both authoring paths on one task. An uncertain write is recovered with its operation receipt; do not replay a different payload under that operation ID.
 
-`inspect` is read-only. Compare `declared_asset_ids` (explicit references) with `required_asset_ids` (the full delivery, including resolved physical join keys). A key flagged as outside explicit references can still be in the export. Review unconfirmed dependencies, omitted mappings and relations, free-form SQL and newer evidence. Add only relevant links to root `refs`. Check the actual plan against the selected fields and sources.
+`inspect` is read-only. Compare `declared_asset_ids` (including directed dependencies) with `required_asset_ids` (the full delivery, including resolved physical join keys). A key flagged as outside explicit references can still be in the export. Review unconfirmed dependencies, omitted mappings and relations, free-form SQL and newer evidence. Check the actual plan against the selected fields and sources.
 
 ## Finish with one independently readable package
 
@@ -66,4 +70,4 @@ Use an existing output directory and a new file name. Export `--draft` only when
 
 Open `start.py --project MODEL` only if the user benefits from inspecting or editing the graph. Stop the temporary editor when finished. Do not add accounts, a service layer, mandatory checklists or a second model to accomplish this workflow.
 
-中文提示：先围绕当前业务任务建最小语义；让主指标一次引用齐实际所需的字段、连接键、映射、关系和规则。用数组成组维护，复用已有确认授权；`inspect` 帮助发现遗漏，但不替人判断业务。导出后由独立读取进程核对来源与范围，用户只处理真正影响含义的决定。
+围绕实际问题建模。指标依赖某条规则时，从指标指向规则建立 `depends_on`。同领域同范围的关系经确认后，检查、交付和变更追踪共用这一声明，无需重复填写。仅供解释的关系选 `business`。跨范围时先核对用途和授权，确需随包交付时将关系 ID 加入起点的 `refs`。检查字段、连接键与映射，导出后由独立读取进程核对依据和范围。旧包缺少的关系须从项目重新交付。

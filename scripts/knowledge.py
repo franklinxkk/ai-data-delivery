@@ -68,6 +68,8 @@ def main(argv=None):
     handoff.add_argument("--scenario", required=True)
     handoff.add_argument("--out", required=True)
     handoff.add_argument("--draft", action="store_true")
+    handoff.add_argument("--share-review", action="store_true",
+                         help="Include only per-example author status, with permission. No observations or local rows")
     export = commands.add_parser("export", help="Export the model without a question or a running server")
     export.add_argument("--out", required=True)
     export.add_argument("--id", action="append", dest="asset_ids", help="Optional selected asset ID; repeat for multiple assets. Default: all active model assets")
@@ -104,6 +106,10 @@ def main(argv=None):
     review.add_argument("--action", required=True, choices=["accept", "reject", "defer"])
     review.add_argument("--reason", required=True)
     review.add_argument("--assets", help="Optional JSON array of revised assets within this group")
+    recite = commands.add_parser("review-source", help="Re-cite unique unchanged paragraphs after an authorized scope and exception review. Requires --revision before review-source.")
+    recite.add_argument("--source-id", required=True)
+    recite.add_argument("--id", dest="asset_ids", action="append", required=True, help="Reviewed asset ID; repeat for a single atomic decision")
+    recite.add_argument("--reason", required=True, help="Why the change does not affect these definitions. Stored locally.")
     edit = commands.add_parser("edit", help="Maintain an asset through normal graph guards; draft unless explicitly confirmed")
     edit.add_argument("--file", required=True, help="Complete semantic asset object or atomic array; same-batch dependencies allowed")
     edit.add_argument("--confirm", action="store_true", help="Only when the operator has authorized confirmation")
@@ -135,7 +141,7 @@ def main(argv=None):
             if value is not None and not value.strip():
                 material.error(f"--{key} needs a value. Omit it to keep the source identity / "
                                f"--{key} 不能为空，沿用原来源时请省略此参数。")
-    if args.command in {"state", "inspect", "relation-hints", "check", "impact", "receipt", "export", "handoff", "retire", "separate", "graph-image", "graph-view"} and not (Path(args.project) / "project.sqlite").is_file():
+    if args.command in {"state", "inspect", "relation-hints", "check", "impact", "receipt", "export", "handoff", "retire", "separate", "review-source", "graph-image", "graph-view"} and not (Path(args.project) / "project.sqlite").is_file():
         print(json.dumps({"ok": False, "status": "project_not_found", "error": "No project.sqlite here; check --project or import a schema first / 未找到项目，请核对路径或先导入结构"}, ensure_ascii=False))
         return 2
     store = Store(args.project)
@@ -209,6 +215,8 @@ def main(argv=None):
                 raise ValueError("Choose a new output file in an existing directory / 请在已有目录中指定新文件")
             if args.command == "handoff":
                 scope = {"scenario_id": args.scenario}
+                if args.share_review:
+                    scope["share_review"] = True
             else:
                 selected = args.asset_ids if args.asset_ids is not None else [a["id"] for a in service.state()["assets"] if a["status"] != "retired"]
                 if not selected:
@@ -266,6 +274,11 @@ def main(argv=None):
             if not args.reason.strip():
                 raise ValueError("Describe the operator decision / 请填写操作者的核对理由")
             result = service.review({**req, "group_id": args.group, "action": args.action, "reason": args.reason, "assets": assets})
+        elif args.command == "review-source":
+            if args.revision is None:
+                raise Conflict("Pass --revision before review-source / 请在 review-source 前提供核对时的项目修订号")
+            result = service.reaffirm_source({**req, "source_id": args.source_id, "asset_ids": args.asset_ids,
+                                               "reason": args.reason})
         elif args.command == "separate":
             if args.revision is None:
                 raise Conflict("Pass the revision you reviewed / 请提供核对时的修订号")

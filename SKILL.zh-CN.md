@@ -1,10 +1,10 @@
 ---
 name: ai-data-delivery
-description: 用建表 SQL、库表目录和业务资料建立有依据的本体与语义图谱，核对指标口径，交付、读取或比较离线语义包，追查变更影响。
+description: 用建表 SQL、库表目录、业务资料和访谈建立有依据的企业本体与语义图谱，校正指标口径，按对象复算反例，交付可供 Agent 读取的离线语义包，追查变更影响。
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.4.0
+  version: 0.5.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -19,6 +19,12 @@ metadata:
 先弄清用户要解释什么、怎么算，或哪个旧结论还能沿用。直接使用已有的资料、模型或交付包。宿主解读原文，CLI 维护一份本地模型。试用可选随包合成样例。
 
 [English](SKILL.md) · [首次运行、实际输出与常见问题](README.zh-CN.md) · [架构分工](references/architecture.md)
+
+## 从现场问题到下次复用
+
+- 一次问答按需给结论和依据。需要复用时用[现场录入](references/capture.md)，从原话、表和字段建立业务对象、角色方向、规则及映射，只确认已获授权的内容。从接手人拿到的包验证一条真实路径与引文。
+- 有人纠正一笔结果时，找一笔旧算法会算错的记录和一笔应保持不变的对照。按日期分组去重的本地明细优先用[复算工具](references/replay.md)保存绑定与样例、同步适用的上游规则、比较逐笔结果。其他算法保留已有查询，用独立预期核对实际输出。
+- 材料有变先看增删原文。核实仍适用后可用 [review-source](references/m1-m2-contract.md) 重引未变段落。样例默认只留在本机。交付校正后的快照和适用边界，接手人可另给新数据复算。
 
 ## 按任务选择入口
 

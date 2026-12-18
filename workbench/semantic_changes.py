@@ -2,12 +2,14 @@
 from collections import Counter, defaultdict, deque
 
 from workbench.semantic_package import (
-    PackageError, _blocking, _json, _page, _physical_columns, _strings, dependency_refs,
+    PackageError, _blocking, _json, _page, _physical_columns, _strings, dependency_refs, project_dependencies,
 )
 
 
-def impact_links(index, redirects, changed, *, include_execution=True):
+def impact_links(index, redirects, changed, *, include_execution=True, from_snapshot=False):
     """One shortest path back to a changed prerequisite per dependent, even in cycles."""
+    if not from_snapshot:
+        index, _ = project_dependencies(index, redirects)
     fields = _physical_columns(index, redirects)
     parents = defaultdict(set)
     for aid, asset in index.items():
@@ -143,7 +145,7 @@ def compare_packages(before, after, *, asset_ids=None, limit=50, offset=0):
         direct.update(redirects)
         bindings = {key: val for key, val in p.redirects.items() if key not in redirects}
         via = impact_links({aid: p.index[aid] for aid in scope}, bindings, direct,
-                           include_execution=p.manifest["scope"].get("include_execution", False))
+                           include_execution=p.manifest["scope"].get("include_execution", False), from_snapshot=True)
         for aid in via.keys() - direct:
             row = changes.setdefault(aid, {"asset_id": aid, "name": p.index[aid]["name"], "kind": "dependent"})
             row[side + "_via"] = via[aid]

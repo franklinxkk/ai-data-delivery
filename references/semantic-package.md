@@ -1,5 +1,7 @@
 # 固定语义包与离线调用
 
+0.5.0 支持指标内可选的 [replay](replay.md) 分组计划。原项目的反例行、操作者观察和本地历史不写入包。普通问题沿用 task.json 1.0，经授权使用 `handoff --share-review` 时 task.json 为 1.1，request.author_review 按当前问题样例提供作者记录状态，须用新版读取。此任务格式独立于外层 semantic-package 的版本。
+
 > **0.3.4:** question handoffs use semantic-package/1.1 with derived query_control.json; start with semantic_read.py --package PACKAGE brief (which includes control). Knowledge-only/old 1.0 packages remain readable and return NO_CONTROL. 问题包新增快照绑定的控制单；仅供解释或明确阻断，不授予查询权限。[Contract / 调用合同](query-control.md)。
 
 本入口交付对象、术语、属性、关系、指标、规则及其依据。术语和规则可以没有数据库或可执行 SQL。工作台生成 ZIP；消费方只需这份 ZIP 或解包目录，以及本工具的只读 CLI，不需要原项目 SQLite、原工作台会话或模型服务。

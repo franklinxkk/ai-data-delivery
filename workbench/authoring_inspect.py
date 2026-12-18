@@ -6,7 +6,7 @@ They never add dependencies, infer a join, confirm knowledge or execute SQL.
 from collections import Counter
 import copy
 
-from workbench.semantic_package import PackageError, _closure, count_grain_review
+from workbench.semantic_package import PackageError, _closure, count_grain_review, project_dependencies
 
 
 def evidence_origin(asset, sources):
@@ -60,10 +60,13 @@ def modeling_guidance(stage, assets, knowledge, event, result):
                 focus = a
                 break
     if stage == "edit" and not issue:
-        root = next((a for a in changed if a["kind"] in {"metric", "mapping", "rule"} and a.get("refs") and a["status"] != "retired"), None)
+        owners = {a.get("from") for a in active if a.get("relation_type") == "depends_on"}
+        root = next((a for a in assets if a["id"] in owners and a["status"] != "retired"), None)
+        root = root or next((a for a in active if a["kind"] in {"metric", "mapping", "rule"} and a.get("refs")), None)
         if root:
             for problem in inspect_model(assets, sources, asset_ids=[root["id"]])["issues"]:
-                if problem["code"] in {"MULTI_DATASET_RELATION_REVIEW", "UNRESOLVED_JOIN_KEY", "JOIN_KEYS_OUTSIDE_CONTEXT"}:
+                if problem["code"] in {"MULTI_DATASET_RELATION_REVIEW", "UNRESOLVED_JOIN_KEY", "JOIN_KEYS_OUTSIDE_CONTEXT",
+                                       "DEPENDENCY_SCOPE_REVIEW", "DRAFT_DEPENDENCY"}:
                     issue = {"kind": "review_relationship", "asset_id": root["id"], "detail": problem["message"],
                              "related_ids": problem["asset_ids"][:5]}
                     focus = root
@@ -99,6 +102,7 @@ def inspect_model(assets, sources, *, asset_ids=None):
                                [a['id'] for a in assets if a.get('status') != 'retired']))
     if any(not isinstance(aid, str) or aid not in index for aid in roots):
         raise PackageError('UNKNOWN_ASSET', 'Choose actual asset IDs from state --summary / 请使用摘要中的实际资产 ID')
+    index, restricted = project_dependencies(index, {}, delivery=True)
     required, gaps = _closure(index, roots, {})
     # A recipient will get inferred physical join keys, but authors still need
     # to know which of them have no explicit binding in the selected graph.
@@ -112,6 +116,13 @@ def inspect_model(assets, sources, *, asset_ids=None):
 
     if missing:
         issue('MISSING_DEPENDENCY', missing, 'Referenced assets are absent / 已声明的依赖不存在', severity='blocker')
+    for owner in sorted(required & restricted.keys()):
+        issue("DEPENDENCY_SCOPE_REVIEW", [owner, *restricted[owner]],
+              "Check the domain and scope of the outgoing depends_on relation and both endpoints. "
+              "If required, include the relation in the origin's refs. Use business for a descriptive link. / "
+              "依赖关系与两端的领域或范围不一致或尚未明确。请核对后将必需关系加入起点 refs，"
+              "仅供解释的连线改用普通业务关系。", severity="blocker", origin_id=owner,
+              relation_ids=sorted(restricted[owner]))
     unconfirmed = sorted(aid for aid in required if index[aid].get('status') != 'confirmed')
     if unconfirmed:
         issue('UNCONFIRMED_ASSETS', unconfirmed,
@@ -149,7 +160,12 @@ def inspect_model(assets, sources, *, asset_ids=None):
         left, right = a.get('from'), a.get('to')
         both_selected = left in required and right in required
         connects_tables = left in touched and right in touched
-        if a['id'] not in required and (both_selected or connects_tables):
+        if (a['id'] not in required and a.get('relation_type') == 'depends_on' and left in required
+                and a.get('status') == 'draft'):
+            issue('DRAFT_DEPENDENCY', [left, a['id']],
+                  'Review this proposed dependency before relying on it. The draft link stays outside the slice. / '
+                  '这条依赖关系仍是草稿，尚未纳入当前交付范围，请核实其用途后再依赖。')
+        elif a['id'] not in required and a['id'] not in restricted.get(left, []) and (both_selected or connects_tables):
             relation_candidates.append(a['id'])
         if a['id'] in required and connects_tables:
             adjacency[left].add(right)

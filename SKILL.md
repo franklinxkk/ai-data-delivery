@@ -1,10 +1,10 @@
 ---
 name: ai-data-delivery
-description: Build a source-linked ontology from DDL, catalog metadata or business documents. Review metric definitions, hand off semantic models and compare offline packages. 本体建模、业务口径核对、语义包交付与变更影响追溯。
+description: Build source-linked enterprise ontologies from schema and interviews. Correct metrics, replay member-level counterexamples, and hand off offline models to agents. 本体建模、业务口径纠错、逐笔复算、语义包交接与变更影响追溯。
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.4.0
+  version: 0.5.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -19,6 +19,12 @@ metadata:
 Start with what the user wants to explain, count or reuse. Work from the supplied material, project or delivery. The host interprets evidence and the CLI maintains one local model. Use the bundled synthetic example for trials.
 
 [中文](SKILL.zh-CN.md) · [First run, sample JSON and troubleshooting](README.md) · [Architecture](references/architecture.md)
+
+## Field decisions that survive a handoff
+
+- For one question, use the shortest adequate answer. For repeat use, capture the smallest useful model from actual evidence with [capture](references/capture.md). Trace business objects, directed roles, rules and field mappings back to original quotes. Confirm only authorized claims. Test at least one path from the recipient's exported roots.
+- When corrected, isolate a record on which the old and corrected rules disagree and a neighboring case that should stay unchanged. For grouped distinct IDs over local dated rows, use [replay](references/replay.md) to save the binding and examples, update applicable upstream rules, and compare actual members. Reuse this runner before writing custom code. For other computations retain the real query and compare actual outputs against independent expectations.
+- On material revisions inspect the changed passages. For a verified unchanged interpretation use `review-source` as described in [material review](references/m1-m2-contract.md). Hand off the corrected snapshot and its limits. Keep private examples local. A separate agent can run the snapshot on newly supplied data without the project.
 
 ## Choose a path
 

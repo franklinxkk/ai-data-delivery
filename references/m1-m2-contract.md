@@ -8,6 +8,8 @@ An asset has `id, kind, name, definition, domain, scope, aliases: [], status: dr
 
 Evidence: `{source_id, revision: integer, extraction_id, fragment_id, quote}`. Bind the returned extraction identity; a fragment appearing in several extractions must not be guessed. Manual assertions use `{type:"manual", quote, actor, created}`. Evidence is attached per asset/assertion, not merely to the project. An attribute or relation can be a separate asset to preserve its own evidence.
 
+A confirmed outgoing `depends_on` relation with the same domain and scope as both endpoints declares a necessary dependency once. Checks, impact and delivery use it automatically. Delivery projects the relation ID into the origin's `refs`. See [modeling](modeling.md) for descriptive links, cross-scope dependencies and prior packages.
+
 ### Required properties when confirming / 确认时必需的属性
 
 Use these exact keys inside `properties`; descriptive synonyms are not aliases. Draft proposals may omit them, but confirmation reports missing fields and leaves the group unchanged. Common required confirmation fields are nonempty `definition`, `domain`, `scope` and valid evidence.
@@ -31,6 +33,22 @@ Batch `{id,status:pending|running|review|partial|failed|cancelled,sources:[{sour
 Authoring dependencies include `refs`, relation `from/to`, and optional `properties.execution.refs/data_refs`. These participate in deletion guards, merge rewrites, candidate staleness and execution invalidation. Semantic-only publication omits optional execution declarations; explicit semantic dependencies still close normally. Same-name identity decisions apply to the actual closed publication scope; draft packages retain unresolved identity issues without changing workspace definitions.
 
 All mutation requests carry `revision` and `operation_id` (UUID generated client-side; reuse on network retry). Query an existing operation before checking revision. Different payload under same operation_id is rejected. Response `{revision,result}`. Validation failures use HTTP 400, stale revision 409, no partial graph writes. UI preserves form state on errors.
+
+## Review a changed document / 修订后沿用未变定义
+
+For an existing text or Markdown source, read `result.result.source_diff` after `import --source-id`. Each side (`removed`, `added`) identifies the content revision and extraction, counts unmatched paragraphs and locates up to 12 by ID and lines. Inspect the actual old and new text in `state` → `sources` → `revisions`, especially if `truncated` is true. Use the **project** revision of that reviewed state for writes.
+
+The comparison preserves duplicate occurrences and Markdown heading paths. An increase in unmatched paragraphs after the same retained paragraph (or at the beginning) flags `additional_context` even when other passages changed or disappeared. This puts confirmed citations on review. A changed cited passage or validity also triggers review. Replacing a passage in place can change other rules without increasing the count. Read the changes even when `affected` is empty. A new document with a separate identity needs its own relevance check.
+
+If the authorized reviewer determines that selected definitions still apply, re-cite their unchanged paragraphs together. Replace N, S, A and B with the reviewed project revision, source ID and applicable asset IDs.
+
+```bash
+python -X utf8 scripts/knowledge.py --project DIR --revision N review-source --source-id S --id A --id B --reason "本次只增补办公楼维护，车辆维护期限和适用范围均未变"
+```
+
+只对已核实适用范围、例外及生效时间的对象使用。按同一理由可重复传入 `--id`。命令保留业务定义，仅更新紧邻上版的原文引用，记录理由到项目内的 `source_reviews`。两版均须完整解析，原段落正文、标题路径和有效期未变，且段落在两版都唯一。任何一项不符、其他来源待核或项目已改变时整批不写入。若条款、适用范围或定义改变，按原身份用 `edit` 更新完整资产和当前依据，再复算受影响问题。重引成功不证明计算正确。
+
+The local review reason stays out of the semantic package. The package carries the selected current citations. Previously issued snapshots retain their original evidence. This shortcut differs from the editor’s explicit “retain original evidence” choice, which keeps the earlier citation visible as such.
 
 ## HTTP API
 - GET `/api/knowledge/state`: `{revision,document,layout,history,assets,sources,batches,groups,problems,snapshots}`; source parsed fragments included.

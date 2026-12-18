@@ -1,5 +1,7 @@
 # Security boundaries
 
+Capture notes and correction evidence may be exported. Local replay examples stay in project history and operation receipts may include record IDs. Only share question-level example statuses with permission via `handoff --share-review`. Treat CSV input and member-level output as sensitive. Replay reads caller-supplied data offline and does not execute package code or SQL.
+
 The installed ZIP contains a local schema parser, semantic authoring CLI, loopback editor, offline package readers/exporters and one synthetic transport exercise. Selected database metadata is an optional input. Database row profiling, live evaluation, maintenance runners, older numeric workflows and industry packs are source-repository tools and are excluded from this ZIP.
 
 | Action | Access |

@@ -7,7 +7,7 @@ import hashlib
 import json
 from collections import deque
 
-from workbench.semantic_package import dependency_refs, _physical_columns
+from workbench.semantic_package import dependency_refs, _physical_columns, project_dependencies
 
 
 def fingerprint(value):
@@ -18,6 +18,7 @@ def fingerprint(value):
 def closure(sem, roots):
     index = {a["id"]: a for a in sem["assets"]}
     redirects = sem.get("redirects", {})
+    index, _ = project_dependencies(index, redirects)
     fields = _physical_columns(index, redirects)
     paths, pending = {}, deque((aid, [aid]) for aid in roots)
     while pending:

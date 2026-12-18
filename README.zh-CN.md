@@ -1,6 +1,8 @@
-# AI Data Delivery · 0.4.0
+# AI Data Delivery · 0.5.0
 
-**把表结构和业务资料变成有原文依据的语义模型。口径改了，接手的 Agent 可以离线查到哪些旧结论要重算。**
+**把业务人员纠正的一笔错算，变成下次交接时能复算的样例。** 从表结构和访谈建立带原文的企业本体。接手 Agent 可追查角色、指标与字段，用新数据核对错计和漏计，哪怕总数完全相同。
+
+[FDE 现场批量建模](references/capture.md) · [保存纠正、离线复算与核对旧结果](references/replay.md) · [材料修订与复核](references/m1-m2-contract.md)
 
 [English](README.md) · [发布记录](https://github.com/franklinxkk/ai-data-delivery/releases) · [安全说明](SECURITY.zh-CN.md)
 
