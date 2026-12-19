@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.6.1
+# AI Data Delivery · 0.7.0
+
+**Continue a monthly close across handoffs.** Use `python run.py cycle` on a trusted [portable delivery](references/flow.md) to replay history on the new snapshot, reconcile independent totals, apply corrections and deliver a fresh directory.
 
 **Compute from the same rules you correct and hand off.** For authorized SQLite monthly reports, [bind rules to actual fields](references/flow.md), compare both versions, protect unaffected months, and send the model with a reusable runner. Try `python examples/relational/demo.py` with Python 3.10+ and the standard library. It uses temporary synthetic weighing data.
 

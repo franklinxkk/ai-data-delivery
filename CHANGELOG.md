@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- Carry a compact handoff, focused rule lookup and optional independent monthly controls with the portable SQLite model.
+- Continue a cumulative close with cycle, checking prior receipts, replaying history, applying optional corrections and writing a new delivery atomically.
+- Reject incomplete verification month lists. Existing 0.6.1 models retain ordinary run and correct commands.
+
 ## 0.6.1
 
 - Allow scope and limits to travel with a verified rule correction. Return old and new context separately from downstream expressions, including on preview.

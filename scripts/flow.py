@@ -58,6 +58,11 @@ def digest(blob):
     return hashlib.sha256(blob).hexdigest()
 
 
+def ledger_hash(output):
+    # Object order can change with a new query plan. Array order and scalar types remain material.
+    return digest(json.dumps(output, sort_keys=True, ensure_ascii=False, allow_nan=False).encode("utf8"))
+
+
 def file_hash(path):
     h = hashlib.sha256()
     with Path(path).open("rb") as f:
@@ -96,7 +101,7 @@ def text(s):
 
 
 def validate(spec):
-    shape(spec, "scope domain evidence roles nodes outputs params limits checks metrics",
+    shape(spec, "scope domain evidence roles nodes outputs params limits checks metrics reconcile",
           "scope evidence nodes outputs", "model")
     require(text(spec["scope"]), "missing scope")
     for k in ("nodes", "outputs", "params", "evidence", "roles", "checks", "metrics"):
@@ -134,6 +139,13 @@ def validate(spec):
             continue
         require(isinstance(v, dict) and v.get("from") in spec["nodes"], f"{k}: unknown output source")
     require(any(v != "$month" for v in spec["outputs"].values()), "no computed output")
+    rules = spec.get("reconcile", {})
+    require(isinstance(rules, dict), "reconcile: object required")
+    for key, rule in rules.items():
+        require(text(key) and key != "month" and names(rule) and len(rule) >= 2
+                and rule[0] in ("sum", "count", "distinct", "one")
+                and rule[1] in spec["outputs"] and spec["outputs"][rule[1]] != "$month",
+                f"reconcile {key}: use [operation, output, ...path]")
     for k, v in spec["evidence"].items():
         require(text(k) and names(v) and len(v) == 2 and text(v[1]), f"{k}: use [file, exact quote]")
 
@@ -529,6 +541,8 @@ def bind(spec, path, months, old, checks):
     model = {"engine": ENGINE, "spec": spec, "sources": sources, "months": months,
              "parent": old["revision"] if old else None}
     result, audit, passed, evidence_changed = {}, {}, [], {}
+    history = getattr(checks, "history", {})
+    correcting = old and checks.tests is not None
     db = connection(checks.db)
     try:
         for month in months:
@@ -545,8 +559,14 @@ def bind(spec, path, months, old, checks):
                     db.execute("release snapshot")
             output = run(spec, model)
             result[month] = output
-            if old:
-                old_output = run(old["spec"], old)
+            if old and not correcting:
+                require(model["dependencies"] == old["dependencies"] and model["entities"] == old["entities"],
+                        f"{month}: schema or dependency drift, review bindings")
+            old_output = run(old["spec"], old) if correcting else output
+            if month in history:
+                require(ledger_hash(old_output) == history[month],
+                        f"{month}: history drift under previous rules, reconcile source snapshot before continuing")
+            if correcting:
                 info = impact(old, model)
                 test = checks.tests[month]
                 shape(test, "allow expect", "allow", month)
@@ -557,8 +577,22 @@ def bind(spec, path, months, old, checks):
                 audit[month] = {"differences": len(changes), "changed": sorted({x["path"][0] for x in changes}),
                                 "discriminating": sum(proofs), "stable": len(proofs) - sum(proofs),
                                 "before": fingerprint(old_output), "after": fingerprint(output)}
-        if old:
+        if correcting:
             require(True in passed and False in passed, "supply one discriminating expected value and one stable control")
+        if spec.get("reconcile"):
+            controls = copy.deepcopy(old.get("controls", {}) if old else {})
+            if getattr(checks, "control", None):
+                control = read(checks.control)
+                month = getattr(checks, "month", None) or max(months)
+                require(isinstance(control, dict) and control.get("month") == month and month not in controls,
+                        f"expected a new independent control for {month}")
+                controls[month] = control
+            require(set(controls) == set(months), "missing external control. Build one month with --control, then cycle")
+            model["controls"] = controls
+            for month, control in controls.items():
+                reconcile(spec, result[month], control, month)
+        else:
+            require(not getattr(checks, "control", None), "--control requires model.reconcile bindings")
         model["revision"] = fingerprint(model)
         record = {"revision": model["revision"], "parent": model["parent"], "checks": sorted(spec.get("checks", {})),
                   "months": months, "changed": audit, "impact": impact(old, model) if old else {},
@@ -604,26 +638,123 @@ def amend(old, patch):
     return spec
 
 
+def reconcile(spec, output, control, month):
+    """Compare declared output paths to an independent close, never to a previous calculation."""
+    rules = spec["reconcile"]
+    require(control.get("month") == month and set(control) == {"month", *rules},
+            f"{month}: supplied controls must match {sorted(rules)}")
+    for name, (op, *path) in rules.items():
+        values = [output]
+        for key in path:
+            level = []
+            for obj in values:
+                require(isinstance(obj, dict) and (key == "*" or key in obj),
+                        f"{month}: missing reconciliation path {name} at {key}")
+                if key == "*":
+                    level.extend(obj.values())
+                else:
+                    level.append(obj[key])
+            values = level
+        if op == "count":
+            actual = len(values)
+        elif op == "distinct":
+            require(all(type(v) in (str, int) for v in values), f"{name}: non-ID or missing value")
+            actual = len(set(values))
+        elif op == "sum":
+            require(all(type(v) is int for v in values), f"{name}: sum requires integers")
+            actual = sum(values)
+        else:
+            require(len(values) == 1 and type(values[0]) in (int, str), f"{name}: expected one integer or string")
+            actual = values[0]
+        require(type(actual) is type(control[name]) and actual == control[name],
+                f"{month}: independent control mismatch for {name}, calculated {actual!r}, inspect source and grain")
+
+
+def receipt_data(path, model):
+    root = path.parent
+    receipt = read(root / "verification.json")
+    checks = receipt["results"]
+    require(receipt["revision"] == model["revision"] and receipt["months"] == model["months"]
+            and set(checks) == set(model["months"]) and receipt["runner_sha256"] == file_hash(root / "run.py"),
+            "prior receipt, model, months or runner mismatch, reopen original")
+    receipt["ledger"] = {}
+    for m, expected in checks.items():
+        require(MONTH.fullmatch(m), "invalid month in prior receipt")
+        actual = read(root / (m + ".json"))
+        require(fingerprint(actual) == expected, m + ": previous result mismatch")
+        receipt["ledger"][m] = ledger_hash(actual)
+    return receipt
+
+
+def brief(model, ids):
+    spec = model["spec"]
+    result = {"revision": model["revision"], "months": model["months"],
+              "scope": spec["scope"], "limits": spec.get("limits", []),
+              "reconcile": spec.get("reconcile", {}), "params": spec.get("params", {})}
+    rules = {k: v for s in ("roles", "nodes", "checks") for k, v in spec.get(s, {}).items()}
+    if ids:
+        require(set(ids) <= set(rules), f"choose rule IDs from {list(rules)}")
+        result["rules"] = {i: rules[i] for i in ids}
+        result["quotes"] = {k: spec["evidence"][k] for i in ids for k in rules[i]["cite"]}
+    else:
+        result.update(rules={k: v["definition"] for k, v in rules.items()},
+                      outputs={k: v if isinstance(v, str) else v["from"] for k, v in spec["outputs"].items()})
+    return result
+
+
+def handoff(model, staged):
+    doc = brief(model, [])
+    cmd = "python run.py cycle --db SNAPSHOT.db --month YYYY-MM --dest NEXT"
+    if doc["reconcile"]:
+        cmd += " --control CONTROL.json"
+    lines = ["# 继续月结", "", doc["scope"], "覆盖月份 " + ", ".join(doc["months"]),
+             "当前修订 " + doc["revision"], *doc["limits"], "",
+             "检查可信来源、授权和新快照范围。从本目录运行，替换大写参数。", "",
+             "    " + cmd + " --confirm", "",
+             "快照须覆盖旧月。省略 --confirm 预演。原目录保留，不清空旧版。",
+             "更正时同一命令加 --file PATCH.json，未放行的历史月全部保护。",
+             "用 python run.py brief 规则ID 查指定定义和引文，trace /输出名 查上游。",
+             "核验记录见 verification.json。勾稽与历史复算不能替代业务确认。", "",
+             "## 规则索引", ""]
+    lines += ["- " + k + "　" + v.replace("\n", " ") for k, v in doc["rules"].items()]
+    lines += ["", "## 勾稽项", "", encode(doc["reconcile"])]
+    (staged / "接手.md").write_text("\n".join(lines) + "\n", encoding="utf8")
+
+
 def publish(args):
     root = args.dest.resolve()
     require(not root.exists(), f"{root} exists. Choose a fresh output directory")
-    path = args.file.resolve(strict=True)
-    task = read(path)
+    path = args.file.resolve(strict=True) if args.file else args.model
+    task = read(path) if args.file else None
     old = None
     if args.command == "build":
         spec, months = task, args.months
     else:
         old = load_model(args.model)
-        spec = amend(old, task)
-        args.tests = task["tests"]
-        require(isinstance(args.tests, dict) and args.tests, "tests keyed by month required")
-        for m in old["months"]:
-            args.tests.setdefault(m, {"allow": []})
-        months = sorted(args.tests)
+        spec = amend(old, task) if args.file else copy.deepcopy(old["spec"])
+        args.tests = task["tests"] if args.file else None
+        if args.file:
+            require(isinstance(args.tests, dict) and args.tests, "tests keyed by month required")
+        if args.command == "cycle":
+            last = datetime.date.fromisoformat(max(old["months"]) + "-01")
+            following = (last.replace(day=28) + datetime.timedelta(days=4)).isoformat()[:7]
+            require(args.month == following, "next expected month: " + following)
+            months = sorted(old["months"] + [args.month])
+            require(set(args.tests or {}) <= set(months), "correction outside cycle months")
+            args.history = receipt_data(args.model, old)["ledger"]
+        else:
+            months = sorted(set(old["months"]) | set(args.tests))
+        if args.file:
+            for m in months:
+                args.tests.setdefault(m, {"allow": []})
     require(months and all(MONTH.fullmatch(x) for x in months) and len(set(months)) == len(months), "invalid months")
     db_hash = file_hash(args.db)
     model, outputs, record, changes = bind(spec, path, months, old, args)
     require(file_hash(args.db) == db_hash, "input changed during evaluation, use a frozen copy")
+    if args.command == "cycle":
+        record["history_matched"] = sorted(args.history)
+    if model.get("controls"):
+        record["reconciled"] = model["controls"]
     if args.confirm:
         root.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
@@ -633,7 +764,8 @@ def publish(args):
             write(staged / "verification.json", dict(record, db_sha256=db_hash,
                                                        results={m: fingerprint(v) for m, v in outputs.items()},
                                                        runner_sha256=digest(Path(__file__).read_bytes())))
-            if old:
+            handoff(model, staged)
+            if old and args.file:
                 write(staged / "changes.json", changes)
                 write(staged / "regression.json", task["tests"])
             shutil.copyfile(__file__, staged / "run.py")
@@ -641,6 +773,13 @@ def publish(args):
                 write(staged / (m + ".json"), output)
             require(not root.exists(), "destination exists")
             staged.rename(root)
+    if args.command == "cycle":
+        return dict(revision=model["revision"], published=bool(args.confirm), months=months,
+                    history_matched=record["history_matched"], checks=record["checks"],
+                    control=model.get("controls", {}).get(args.month),
+                    affected=record["impact"]["affected_outputs"],
+                    changes={m: x["differences"] for m, x in record["changed"].items()},
+                    verified_business_truth=False)
     return dict(record, published=bool(args.confirm))
 
 
@@ -650,44 +789,51 @@ def main(argv=None):
         args.insert(0, "run")
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(required=True, dest="command")
-    for key in ("build", "correct", "run", "trace", "info", "notes", "verify"):
+    for key in ("build", "correct", "cycle", "run", "brief", "trace", "info", "notes", "verify"):
         sub = commands.add_parser(key, allow_abbrev=False)
         if key != "build":
             sub.add_argument("--model", type=Path, default=ROOT / "model.json")
-        if key in ("build", "correct", "run", "verify"):
+        if key in ("build", "correct", "cycle", "run", "verify"):
             sub.add_argument("--db", type=Path, required=True)
-        if key in ("build", "correct"):
-            sub.add_argument("--file", type=Path, required=True)
+        if key in ("build", "correct", "cycle"):
+            sub.add_argument("--file", type=Path, required=key != "cycle")
+            sub.add_argument("--control", type=Path)
             sub.add_argument("--dest", type=Path, required=True)
             sub.add_argument("--confirm", action="store_true", help="publish only with explicit authorization")
         if key == "build":
             sub.add_argument("--months", nargs="+", required=True)
         if key in ("notes", "run"):
             sub.add_argument("--out", type=Path, required=True)
-        if key == "run":
+        if key in ("run", "cycle"):
             sub.add_argument("--month", required=True)
+        if key == "brief":
+            sub.add_argument("ids", nargs="*")
         if key == "trace":
             sub.add_argument("ids", nargs="+")
     cmd = parser.parse_args(args)
     try:
-        if cmd.command in ("build", "correct"):
+        if cmd.command in ("build", "correct", "cycle"):
             result = publish(cmd)
         else:
             model = load_model(cmd.model)
             spec = model["spec"]
             result = {"revision": model["revision"]}
-            if cmd.command == "trace":
+            if cmd.command == "brief":
+                result = brief(model, cmd.ids)
+            elif cmd.command == "trace":
                 result = trace(model, cmd.ids)
             elif cmd.command == "info":
                 result.update(scope=spec["scope"], limits=spec.get("limits", []), roles=list(spec.get("roles", {})),
                               nodes=list(spec["nodes"]), outputs=list(spec["outputs"]), checks=list(spec.get("checks", {})))
             elif cmd.command == "verify":
                 directory = cmd.model.parent
-                receipt = read(directory / "verification.json")
+                receipt = receipt_data(cmd.model, model)
                 require(model["revision"] == receipt["revision"] and file_hash(cmd.db) == receipt["db_sha256"]
                         and receipt["runner_sha256"] == file_hash(__file__), "runner/model/data mismatch, use original snapshot")
                 for m in receipt["months"]:
                     actual = execute(cmd.db, spec, m, model)[0]
+                    if spec.get("reconcile"):
+                        reconcile(spec, actual, model["controls"][m], m)
                     expected = read(directory / (m + ".json"))
                     require(fingerprint(actual) == fingerprint(expected) == receipt["results"][m], m + ": result mismatch")
                 result["reproduced"] = receipt["months"]
@@ -696,6 +842,10 @@ def main(argv=None):
                 write(cmd.out, notes(model))
             else:
                 out = execute(cmd.db, spec, cmd.month, model)[0]
+                if spec.get("reconcile"):
+                    control = model.get("controls", {}).get(cmd.month)
+                    require(control is not None, "missing independent control, use cycle --control for a new month")
+                    reconcile(spec, out, control, cmd.month)
                 write(cmd.out, out)
                 result.update(month=cmd.month, checks=list(spec.get("checks", {})), output_sha256=digest(cmd.out.read_bytes()))
         print(encode(result))

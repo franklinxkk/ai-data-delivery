@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.6.1
+# AI Data Delivery · 0.7.0
+
+**换人后继续月结。** 可信交付中的 [接手说明与月结命令](references/flow.md) 让接手者用 `python run.py cycle` 复算历史、核对独立结账数并处理本月更正。新结果另存，差异留痕。
 
 **把一条有依据的业务规则用于计算、影响分析和下次交接。** 对已授权的 SQLite 月报，用 [多表本体](references/flow.md) 绑定源字段与有向角色。更正时自动重算新旧规则，保护旧月份、核对正反例，并输出逐笔差异。新同事可直接带模型和通用执行器换月。需要先看效果，可在解压目录运行 `python examples/relational/demo.py`。仅需 Python 3.10+ 标准库，使用临时合成称重数据。
 

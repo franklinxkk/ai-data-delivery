@@ -4,6 +4,18 @@ Use this path only for an authorized, reviewed local SQLite snapshot and trusted
 
 ## 快速交付
 
+**连续月结与换人。** 保留整个交付目录。接手者先看生成的 `接手.md`，需要细节才用 `python run.py brief 规则ID` 查当前 SQL 与引文。可信的累计快照若含完整旧月，在新目录一次完成本月、历史比对和下次交接。
+
+```sh
+python scripts/flow.py build --file spec.json --db first.db --months 2026-01 --control jan.json --dest january --confirm
+python january/run.py cycle --db second.db --month 2026-02 --control feb.json --dest february --confirm
+python february/run.py cycle --db third.db --month 2026-03 --control mar.json --file patch.json --dest march --confirm
+```
+
+- 有独立结账数时，首版模型加可选项 `"reconcile":{"closed":["sum","units","*","grams"]}`。独立文件如 `{"month":"2026-01","closed":95}`。按报表字典键逐层取值，`*` 遍历一层值，支持整数 sum、count、distinct 和单值 one。字段须齐全，逐月对账，缺数或不等停止。控制数应独立取得，不能从待检结果反填。该模式首版只建一个月。无控制时省略 reconcile 和 --control。
+- cycle 只接受下一自然月。先核对上次交付的执行器、模型、月份和全部结果，再在同一新快照下用旧规则重算。历史漂移先查补录和快照范围，不自动改账。无更正只跑一套规则，按需另核业务样例。更正见下文，补丁 tests 为追溯月和当月分别放行允许变化的输出，省略的月整月保护。输出摘要含已比对历史、勾稽、实际差异数，明细留在交付目录。新交付沿用已绑定的独立对账口径。
+- 单月快照或跳月时使用下方 run，无法证明历史稳定。已绑定独立控制的模型，run 只复算已有控制的月份。0.6.1 的完整交付可用新 scripts/flow.py cycle 加 --model 旧目录/model.json 接续。原执行器未获得新命令。只读 ZIP 不执行模型。
+
 把业务逻辑写在一份 UTF-8 JSON 里，可用 Python 生成。执行器自带键检查、分层求值、实际字段血缘、输出聚合、旧版对照、交接入口。无需再写一套计算脚本、导入 DDL 或另建工作台项目。只有需要工作台时才生成 notes。已授权发布可直接用 `--confirm`，省略时预演不写入。
 
 ```sh
