@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Pack an offline monthly job for multiple consumers. Replay independent checks, compare previous deliveries and dispatch changed periods by consumer.
+- Scope incremental amendments to effective months, reuse unchanged upstream results in one SQLite read transaction and record actual changes.
+- Keep prior flow and cycle entry points. A new unattended job starts with its own first period and control bindings.
+
 ## 0.7.0
 
 - Carry a compact handoff, focused rule lookup and optional independent monthly controls with the portable SQLite model.

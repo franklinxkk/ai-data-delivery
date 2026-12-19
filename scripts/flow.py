@@ -293,7 +293,7 @@ def reduce_rows(rows, spec, cols, top=False):
     return unique((str(k), group(v)) for k, v in parts.items())
 
 
-def compute(db, spec, month):
+def compute(db, spec, month, *, reuse=None, reused=None):
     require(MONTH.fullmatch(month), "month: YYYY-MM required")
     start = datetime.date.fromisoformat(month + "-01")
     end = (start.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
@@ -317,7 +317,16 @@ def compute(db, spec, month):
                 try:
                     if set(extra) - set(graph):
                         raise sqlite3.OperationalError("missing role or stage: " + str(sorted(set(extra) - set(graph))))
-                    cols, rows, refs = select(db, obj["sql"], tables, data, params)
+                    cached = reuse.get(k) if reuse and section == "nodes" else None
+                    if cached:
+                        # Reuse is local to one read transaction, same period and unchanged ancestors.
+                        (cols, records), refs = cached
+                        if not {r for r in refs if not r.startswith(("@", ":"))} <= graph.keys():
+                            raise sqlite3.OperationalError("missing role or stage: cached upstream")
+                        rows = [tuple(row[c] for c in cols) for row in records]
+                        reused.append(k)
+                    else:
+                        cols, rows, refs = select(db, obj["sql"], tables, data, params)
                 except sqlite3.OperationalError as exc:
                     if str(exc).startswith(("no such table:", "missing role or stage:")) and failures < len(pending):
                         pending.append((k, obj))

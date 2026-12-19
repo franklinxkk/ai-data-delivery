@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""An offline monthly job. No model, network, scheduler or installation required."""
+import argparse
+import copy
+import datetime
+import json
+from pathlib import Path
+import shutil
+import sqlite3
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+import flow as f
+from flow import require, read, write, ledger_hash, fingerprint, file_hash, encode
+
+ROOT = Path(__file__).resolve().parent
+FORMAT = "monthly-delivery/v1"
+
+
+def sign(record):
+    return dict(record, revision=fingerprint(record))
+
+
+def pinned(path):
+    result = read(path)
+    rev = result.pop("revision")
+    require(fingerprint(result) == rev, f"{path.name}: content changed, reopen reviewed copy")
+    return dict(result, revision=rev)
+
+
+def atomic_dir(dest, populate):
+    require(not dest.exists(), f"{dest} exists, choose a new directory")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        stage = Path(tmp) / "delivery"
+        stage.mkdir()
+        result = populate(stage)
+        require(not dest.exists(), "destination exists")
+        stage.rename(dest)
+    return result
+
+
+def validate_views(views, spec):
+    require(isinstance(views, dict) and views, "supply at least one consumer")
+    seen = set()
+    for name, binding in views.items():
+        require(f.NAME.fullmatch(name) and name.lower() not in seen, "distinct consumer IDs required")
+        seen.add(name.lower())
+        fields = binding if isinstance(binding, list) else binding["fields"]
+        require(f.names(fields) and fields and len(set(fields)) == len(fields)
+                and set(fields) <= spec["outputs"].keys(), f"invalid projection for {name}")
+        if isinstance(binding, dict):
+            f.shape(binding, "fields exclude", "fields exclude", name)
+            rule = binding["exclude"]
+            require(isinstance(rule, list) and len(rule) == 3 and rule[0] in fields and f.text(rule[1])
+                    and f.scalar(rule[2]), f"invalid exclusion for {name}")
+
+
+def feeds(views, report):
+    result = {}
+    for name, binding in views.items():
+        keys = binding if isinstance(binding, list) else binding["fields"]
+        projected = {k: report[k] for k in keys}
+        if isinstance(binding, dict):
+            group, column, value = binding["exclude"]
+            rows = projected[group]
+            require(isinstance(rows, dict) and all(isinstance(r, dict) and column in r for r in rows.values()),
+                    f"{name}: expected a keyed object with {column}")
+            projected[group] = {k: r for k, r in rows.items() if encode(r[column]) != encode(value)}
+        result[name] = projected
+    return result
+
+
+def pack(args):
+    task = read(args.file)
+    old = f.load_model(args.prior / "model.json") if args.prior else None
+    if old:
+        state = previous(args.prior)
+        require(not args.start, "--start is only for an initial release")
+        start = min(state["periods"])
+        views = state["views"]
+        since = task.pop("since")
+        allow = task.pop("allow")
+        require(f.MONTH.fullmatch(since) and f.names(allow) and allow, "since YYYY-MM, allow output IDs")
+        require(since >= state["effective"], "overlapping earlier policy, review later decisions before rebasing")
+        require("tests" not in task, "supply independent assertions via control.expect")
+        spec = f.amend(old, dict(task, tests={}))
+        require(set(allow) <= spec["outputs"].keys(), "invalid allow list")
+        parent = state["revision"]
+    else:
+        require(args.start and f.MONTH.fullmatch(args.start), "pin first period with --start YYYY-MM")
+        start = args.start
+        views = task.pop("views")
+        spec = task
+        since, allow, parent = None, [], None
+    f.validate(spec)
+    require(spec.get("reconcile"), "bind at least one independent control in reconcile")
+    validate_views(views, spec)
+    sources = f.evidence(spec, args.file.parent, old)
+    job = sign(dict(format=FORMAT, spec=spec, views=views, sources=sources, parent=parent, start=start,
+                    since=since, allow=allow, runner=file_hash(__file__), engine=file_hash(f.__file__)))
+    def publish(stage):
+        write(stage / "job.json", job)
+        shutil.copyfile(__file__, stage / "close.py")
+        shutil.copyfile(f.__file__, stage / "flow.py")
+        return {"release": job["revision"], "since": since, "consumers": list(views)}
+    return atomic_dir(args.dest, publish)
+
+
+def previous(root):
+    state = pinned(root / "state.json")
+    require(state["format"] == FORMAT and state["periods"], "wrong prior delivery")
+    validate_views(state["views"], state["versions"][state["active"]]["spec"])
+    current = f.load_model(root / "model.json")
+    require(current["revision"] == state["active"] and current == state["versions"][state["active"]],
+            "prior model and receipt mismatch")
+    for m, entry in state["periods"].items():
+        require(f.MONTH.fullmatch(m) and entry["version"] in state["versions"], "invalid period receipt")
+        require(ledger_hash(read(root / (m + ".json"))) == entry["report"], f"{m}: prior report altered")
+        require(set(entry["feeds"]) == set(state["views"]), f"{m}: consumer list changed")
+        for k, h in entry["feeds"].items():
+            require(ledger_hash(read(root / k / (m + ".json"))) == h, f"{m}: prior {k} altered")
+    require(ledger_hash(read(root / "dispatch.json")) == state["dispatch"], "prior dispatch altered")
+    return state
+
+
+def unchanged(old, new_spec, data):
+    """Only physical reads and exactly unchanged ancestors from this single snapshot can be reused."""
+    clean = {":" + k for k, value in new_spec.get("params", {}).items()
+             if k in old["spec"].get("params", {}) and encode(value) == encode(old["spec"]["params"][k])}
+    clean.update((":start", ":end", ":month"))
+    cache = {}
+    for k, refs in old["dependencies"].items():
+        if k.startswith("/"):
+            continue
+        section = "nodes" if k in data else "roles"
+        obj = new_spec.get(section, {}).get(k)
+        if obj and obj == old["spec"].get(section, {}).get(k) and all(
+                r.startswith("@") or r in clean for r in refs):
+            clean.add(k)
+            if k in data:
+                cache[k] = data[k], refs
+    return cache
+
+
+def run_sql(db, model, m, cache=None):
+    hits = []
+    db.execute("savepoint evaluation")
+    try:
+        report, graph, catalog, data = f.compute(db, model["spec"], m, reuse=cache, reused=hits)
+        require(graph == model.setdefault("dependencies", graph), f"{m}: lineage changed, review bindings")
+        require(catalog == model.setdefault("entities", catalog), f"{m}: table definitions changed")
+        return report, data, hits
+    finally:
+        db.execute("rollback to evaluation")
+        db.execute("release evaluation")
+
+
+def current_month(last):
+    return (datetime.date.fromisoformat(last + "-28") + datetime.timedelta(days=4)).isoformat()[:7]
+
+
+def reconcile(spec, reports, evidence):
+    for row in evidence:
+        control = dict(row)
+        cases = control.pop("expect")
+        month = control["month"]
+        f.reconcile(spec, reports[month], control, month)
+        require(isinstance(cases, dict) and cases, "empty external checks")
+        for m, tests in cases.items():
+            require(m in reports and m <= month and isinstance(tests, list) and tests, "invalid check month")
+            for path, value in tests:
+                require(f.names(path) and path, "external check needs a path")
+                require(ledger_hash(f.at(reports[m], path)) == ledger_hash(value),
+                        f"{m}: independent check failed at {path}")
+
+
+def evaluate(args, job, prior, control, policy, db):
+    month = args.month
+    periods = prior["periods"] if prior else {}
+    versions = prior["versions"] if prior else {}
+    checks = prior["controls"] if prior else []
+    require(f.MONTH.fullmatch(month) and control["month"] == month, "control period mismatch")
+    change = bool(prior and job["revision"] != prior["release"])
+    if prior:
+        require(month == current_month(max(periods)), "only the next month can continue this delivery")
+        require(prior["views"] == job["views"], "consumer contract changed")
+        physical = f.catalog(db)
+        for v in versions.values():
+            for k, t in v["entities"].items():
+                if t != physical.get(k):
+                    now = physical.get(k, {}).get("fields", {})
+                    missing = sorted(set(t["fields"]) - now.keys())
+                    raise ValueError(f"schema drift: {k}, missing {missing}. Restore the agreed schema or review the mapping")
+    else:
+        require(job["parent"] is None and job["start"] == month, "missing prior delivery for this month")
+    if change:
+        require(job["parent"] == prior["revision"], "stale patch, use latest state")
+        require(job["since"] in [*periods, month], "effective month outside retained history")
+        require(policy == {"effective_from":job["since"] + "-01"},
+                "effective_from conflicts with reviewed correction, request corrected notice")
+    else:
+        require(policy is None, "unexpected policy, review and pack an amendment first")
+    active = versions[prior["active"]] if prior else None
+    candidate = (dict(engine=f.ENGINE, spec=job["spec"], sources=job["sources"], months=[*periods, month],
+                      parent=prior["active"] if prior else None) if change or not prior else active)
+    reports, work, changes, compare_old, predicates = {}, {}, {}, {}, []
+    for m in [*periods, month]:
+        old = versions[periods[m]["version"]] if m in periods else active
+        changed = change and m >= job["since"]
+        cache = {}
+        if old:
+            result, raw, _ = run_sql(db, old, m)
+            if m in periods:
+                require(ledger_hash(result) == periods[m]["report"],
+                        f"{m}: history drift under prior rules. Recover a clean input snapshot")
+            if changed:
+                compare_old[m] = result
+                cache = unchanged(old, candidate["spec"], raw)
+        if not old or changed:
+            result, _, hits = run_sql(db, candidate, m, cache)
+            work[m] = {"evaluated": sorted(candidate["spec"]["nodes"].keys()-set(hits)), "reused": sorted(hits)}
+        elif m not in periods:
+            work[m] = {"evaluated": sorted(old["spec"]["nodes"]), "reused": []}
+        reports[m] = result
+    if change or not prior:
+        candidate = sign(candidate)
+        versions[candidate["revision"]] = candidate
+    checks.append(control)
+    reconcile(candidate["spec"], reports, checks)
+    impact = f.impact(active, candidate) if change else {}
+    if change:
+        for m, result in reports.items():
+            before = compare_old.get(m, result)
+            edits, proved = f.regression(before, result, job["allow"] if m in compare_old else [],
+                                          control["expect"].get(m, []), impact["affected_outputs"])
+            if edits:
+                changes[m] = edits
+            predicates.extend(proved)
+        require(True in predicates and False in predicates,
+                "supply independent changed and stable checks for this correction")
+    return reports, candidate, versions, checks, dict(work=work, changed=changes, impact=impact,
+        history_checked=sorted(periods), checks_replayed=sum(len(v) for row in checks for v in row["expect"].values()),
+        model_confirmed_by_business=False)
+
+
+def close(args):
+    job = pinned(ROOT / "job.json")
+    require(job["format"] == FORMAT and job["runner"] == file_hash(__file__) and job["engine"] == file_hash(f.__file__),
+            "runtime changed, reopen reviewed package")
+    prior = previous(args.prior) if args.prior else None
+    control = read(args.control)
+    policy = read(args.policy) if args.policy else None
+    digest = file_hash(args.db)
+    db = f.connection(args.db)
+    try:
+        reports, candidate, versions, checks, audit = evaluate(args, job, prior, control, policy, db)
+    finally:
+        db.close()
+    require(file_hash(args.db) == digest, "snapshot changed while reading")
+    def publish(stage):
+        dispatch = {k: [] for k in job["views"]}
+        for name in dispatch:
+            (stage / name).mkdir()
+        periods = {}
+        for m, result in reports.items():
+            old = prior["periods"].get(m) if prior else None
+            version = candidate["revision"] if not old or m in audit["work"] else old["version"]
+            row = {"report": ledger_hash(result), "version": version, "feeds": {}}
+            periods[m] = row
+            write(stage / (m + ".json"), result)
+            for name, payload in feeds(job["views"], result).items():
+                h = ledger_hash(payload)
+                row["feeds"][name] = h
+                if not old or old["feeds"][name] != h:
+                    dispatch[name].append(m)
+                write(stage / name / (m + ".json"), payload)
+        state = sign(dict(format=FORMAT, parent=prior["revision"] if prior else None, periods=periods,
+                          effective=job["since"] or job["start"],
+                          active=candidate["revision"], versions=versions, views=job["views"],
+                          release=job["revision"], controls=checks, dispatch=ledger_hash(dispatch), snapshot=digest))
+        write(stage / "model.json", candidate)
+        write(stage / "state.json", state)
+        write(stage / "dispatch.json", dispatch)
+        write(stage / "verification.json", audit)
+        previous(stage)
+        return {"month":args.month, "history":len(audit["history_checked"]), "checks":audit["checks_replayed"],
+                "delta":audit["work"], "dispatch":dispatch, "state":state["revision"]}
+    return atomic_dir(args.dest, publish)
+
+
+def main():
+    argv = sys.argv[1:]
+    pack_mode = argv[:1] == ["pack"]
+    focus = argv[:1] == ["focus"]
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    p.add_argument("--prior", type=Path, required=focus)
+    if focus:
+        p.add_argument("ids", nargs="*")
+    else:
+        p.add_argument("--dest", type=Path, required=True)
+        if pack_mode:
+            p.add_argument("--start")
+            p.add_argument("--file", type=Path, required=True)
+        else:
+            p.add_argument("--db", type=Path, required=True)
+            p.add_argument("--month", required=True)
+            p.add_argument("--control", type=Path, required=True)
+            p.add_argument("--policy", type=Path)
+    args=p.parse_args(argv[1:] if pack_mode or focus else argv)
+    try:
+        if focus:
+            state = previous(args.prior)
+            answer = f.brief(state["versions"][state["active"]], args.ids)
+            answer["months"] = sorted(state["periods"])
+        else:
+            answer = pack(args) if pack_mode else close(args)
+        print(encode(answer))
+        return 0
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, sqlite3.Error, OverflowError, IndexError) as e:
+        print(encode({"error":str(e)[:400]}),file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

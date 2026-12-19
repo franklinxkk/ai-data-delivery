@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.7.0
+# AI Data Delivery · 0.8.0
+
+**Run routine monthly closes without model calls.** [Pack a local SQLite job](references/close.md) with independent controls, historical checks, incremental corrections and change-only dispatch for multiple consumers.
 
 **Continue a monthly close across handoffs.** Use `python run.py cycle` on a trusted [portable delivery](references/flow.md) to replay history on the new snapshot, reconcile independent totals, apply corrections and deliver a fresh directory.
 

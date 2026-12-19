@@ -1,0 +1,110 @@
+"""Black-box checks on a portable unattended job. Temporary synthetic data only."""
+import json
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+import unittest
+
+CLOSE = Path(__file__).resolve().parents[1]/'scripts/close.py'
+
+
+def save(p,value):
+    p.write_text(json.dumps(value,ensure_ascii=False),'utf8')
+    return p
+
+
+def read(p):
+    return json.loads(p.read_text('utf8'))
+
+
+class CloseTests(unittest.TestCase):
+    def cmd(self,*args,fail=None):
+        r=subprocess.run([sys.executable,'-X','utf8','-B',*map(str,args)],cwd=self.d,
+                         encoding='utf8',capture_output=True,timeout=45)
+        if fail:
+            self.assertNotEqual(r.returncode,0)
+            self.assertIn(fail,r.stderr)
+        else:
+            self.assertEqual(r.returncode,0,r.stderr)
+            return json.loads(r.stdout)
+
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory(prefix='交接 临时 ')
+        self.addCleanup(tmp.cleanup)
+        self.d=Path(tmp.name)
+        self.db=self.d/'ledger.db'
+        con=sqlite3.connect(self.db)
+        with con:
+            con.executescript("""CREATE TABLE tickets(id TEXT PRIMARY KEY,day TEXT,price INTEGER,team TEXT);
+                INSERT INTO tickets VALUES ('a','2026-01-01',100,'X'),('b','2026-02-22',120,'Z'),
+                ('c','2026-03-19',135,'Y'),('d','2026-04-17',150,'X');""")
+        con.close()
+        (self.d/'owner.txt').write_text('票面按开票月。先扣五元。二月起扣七元。','utf8')
+        self.spec={'scope':'test','evidence':{'s':['owner.txt','票面按开票月。'],'t':['owner.txt','先扣五元。']},
+            'params':{'fee':5},
+            'nodes':{'src':{'sql':'select id,price,team from tickets where day>=:start and day<:end','cite':['s'],'key':['id'],'definition':'票面'},
+                     'net':{'sql':'select *,price-:fee amt from src','cite':['t'],'definition':'扣除'},
+                     'pay':{'sql':'select * from net','cite':['s'],'definition':'支付'}},
+            'outputs':{'month':'$month','total':{'from':'src','value':'sum price'},
+                       'items':{'from':'pay','by':'id','value':['team','amt']}},
+            'reconcile':{'face':['one','total']},
+            'views':{'cash':['month','total'],'settle':['month','items'],
+                     'question':{'fields':['month','items'],'exclude':['items','team','Z']}}}
+        self.cmd(CLOSE,'pack','--start','2026-01','--file',save(self.d/'first.json',self.spec),'--dest','a')
+        self.month(1)
+        self.month(2)
+
+    def month(self,i,app='a',fail=None,skip=False):
+        m=f'2026-{i:02}'
+        expect={m:[[["total"],[100,120,135,150][i-1]]]}
+        if i==3 and app=='b':
+            expect["2026-02"]=[[["items","b","amt"],113]]
+        c=save(self.d/'ctl.json',dict(month=m,face=expect[m][0][1],expect=expect))
+        cmd=[app+'/close.py','--db',self.db,'--control',c,'--month',m,'--dest',i]
+        if i>1 and not skip:cmd+=['--prior',i-1]
+        if i==3 and app=='b':cmd+=['--policy','policy.json']
+        result=self.cmd(*cmd,fail=fail)
+        if fail:self.assertFalse((self.d/str(i)).exists())
+        return result
+
+    def test_two_consumers_and_incremental(self):
+        focus=self.cmd('a/close.py','focus','--prior','2','net')
+        self.assertEqual(list(focus['rules']),['net'])
+        patch=dict(base=focus['revision'],since='2026-02',allow=['items'],
+            evidence={'new':['owner.txt','二月起扣七元。']},params={'fee':7})
+        self.cmd(CLOSE,'pack','--prior','2','--file',save(self.d/'patch.json',patch),'--dest','b')
+        save(self.d/'policy.json',{'effective_from':'2026-01-01'})
+        self.month(3,'b',fail='effective_from')
+        save(self.d/'policy.json',{'effective_from':'2026-02-01'})
+        result=self.month(3,'b')
+        self.assertEqual(result['dispatch'],{'cash':['2026-03'],'settle':['2026-02','2026-03'],'question':['2026-03']})
+        self.assertEqual(result['delta']['2026-02'],{'evaluated':['net','pay'],'reused':['src']})
+        self.assertNotIn('2026-01',result['delta'])
+        self.assertEqual(self.month(4,'b')['checks'],5)
+        self.assertEqual(read(self.d/'4/2026-01.json')['items']['a']['amt'],95)
+        self.assertEqual(read(self.d/'4/2026-04.json')['items']['d']['amt'],143)
+
+    def test_prior_and_input_refusals(self):
+        self.month(3,skip=True,fail='missing prior')
+        file=self.d/'2/cash/2026-02.json'
+        original=file.read_bytes()
+        save(file,{})
+        self.month(3,fail='prior cash altered')
+        file.write_bytes(original)
+        c=sqlite3.connect(self.db)
+        with c:c.execute("UPDATE tickets SET team='Q' WHERE id='a'")
+        self.month(3,fail='history drift')
+        with c:c.execute("ALTER TABLE tickets RENAME COLUMN price TO vintage")
+        self.month(3,fail='schema drift')
+        c.close()
+
+    def test_independent_failure_no_destination(self):
+        ctl=save(self.d/'bad.json',{'month':'2026-03','face':135,'expect':{'2026-03':[[['total'],134]]}})
+        self.cmd('a/close.py','--db',self.db,'--control',ctl,'--month','2026-03',
+                 '--dest','3','--prior','2',fail='independent check failed')
+        self.assertFalse((self.d/'3').exists())
+        self.month(3)
+        self.assertIn('2026-03',read(self.d/'3/state.json')['periods'])

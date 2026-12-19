@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.7.0
+# AI Data Delivery · 0.8.0
+
+**让常规月结离开聊天窗口。** 通过 [离线月结程序](references/close.md) 保留外部核对样例，检查历史漂移，按月应用更正，仅通知实际变化的下游。适用于受信 SQLite 累计快照。
 
 **换人后继续月结。** 可信交付中的 [接手说明与月结命令](references/flow.md) 让接手者用 `python run.py cycle` 复算历史、核对独立结账数并处理本月更正。新结果另存，差异留痕。
 
