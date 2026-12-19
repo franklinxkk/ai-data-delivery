@@ -4,6 +4,8 @@
 
 ## 换人和结构更正
 
+已有一批接手问题时用 C brief --prior LAST --file 更正.md --batch 请求.json，一次取得修改依据、原值与重述、退回线索。按需复核见[交付](delivery.md)。
+
 只需上一期完整结果 LAST、已核实的新原件和可执行程序。不要转交聊天记录。交付包 app/close.py 与 C 支持同样命令。接手时只看本节即可。
 
     C resume --prior LAST --question "这笔停机扣款算谁的" --proof
@@ -28,6 +30,8 @@ handoff.json 是可独立查阅的决定索引，随完整输出一起保存。r
 ## 首建
 
 C pack --start 2026-01 --file model.json --dest app
+
+已收到企业确认的 intake.json 时，同一条 pack 命令加 --intake intake.json，直接接入项目原件和已退回决定。
 
 可加 --project 企业项目编号。JSON 顶层可加 "aliases":{"bill.net":["净额","实际扣款"]}，只登记已确认的计算字段别名。
 

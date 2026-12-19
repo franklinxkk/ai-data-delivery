@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.13.0
+# AI Data Delivery · 0.14.0
+
+**One handoff, reusable evidence.** Use [delivery](references/delivery.md) to accept reviewed inputs. Run brief once for multiple questions, dated answers, refusals and amendments. Each delivery carries replayable cases. Use regress to test them offline.
 
 For Chinese handoff questions, dated receipts and rejected proposals use [history](references/history.md). Check an independent rollup, a consumer grant or held-out answers with [assure](references/assure.md).
 

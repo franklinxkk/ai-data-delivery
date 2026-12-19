@@ -93,16 +93,28 @@ def remember(history, scope, proposal, decision, until):
     return dict(status="recorded", ticket=revision, record=ref, until=until)
 
 
-def recall(history, scope, proposal):
-    """Only exact, unexpired whole decisions recur. Overlap is a review cue."""
-    _, revision, actions = _proposal(scope, proposal)
-    matches = []
+def records(history):
+    if isinstance(history,dict):
+        for ref,record in sorted(history.items()):
+            require(ref==ledger_hash(record),"changed refusal record")
+            _check_record(record)
+            yield ref,record
+        return
     for path in sorted(Path(history).iterdir()):
         if not (path.name.startswith("refusal-") and path.name.endswith(".json")):
             continue
         record = read(path)
         ref = ledger_hash(record)
         require(path.name == f"refusal-{ref}.json", f"{path.name}: changed precedent, retrieve original")
+        _check_record(record)
+        yield ref,record
+
+
+def recall(history, scope, proposal):
+    """Only exact, unexpired whole decisions recur. Overlap is a review cue."""
+    _, revision, actions = _proposal(scope, proposal)
+    matches = []
+    for ref,record in records(history):
         past = _check_record(record)
         old, decision = record["scope"], record["decision"]
         if any(scope[k] != old[k] for k in ("project", "entity", "rule")) or scope["period"] < old["period"]:
@@ -144,7 +156,8 @@ def history_cli(argv):
             "use --ticket for repair/v1 or --plan for a standalone repair plan")
     scope = read(args.scope)
     if argv[0] == "remember":
-        return remember(args.history, scope, proposal, read(args.decision), args.until)
+        import regressions
+        return regressions.capture(args.history, scope, proposal, read(args.decision), args.until)
     return recall(args.history, scope, proposal)
 
 
@@ -214,14 +227,20 @@ def apply(db,plan):
 def run(args, runner):
     require(not os.path.lexists(args.dest), "choose a new destination")
     history, scope = getattr(args, "history", None), getattr(args, "scope", None)
-    require(bool(history) == bool(scope), "provide both --history and --scope")
+    require(not history or scope, "provide both --history and --scope")
     state=runner.previous(args.prior)
+    embedded = state.get("regressions",{}).get("refusals",{})
+    def current_history():
+        if history:
+            return {**embedded,**dict(records(history))}
+        return embedded
+    require(not scope or history or embedded, "provide both --history and --scope")
     journal = state.get("journal", {})
     project = journal.get("project")
     # A generated local receipt ID is not a user-declared business project.
     if project and any(project == "local-" + r.get("release", "") for r in journal["history"].values()):
         project = None
-    if history:
+    if scope:
         context = read(scope)
         _scope(context)
         require(not project or context["project"] == project, "scope project differs from the delivery")
@@ -250,8 +269,8 @@ def run(args, runner):
             verified_history=checked,requires_mapping_confirmation="rename" in plan)
         if project:
             body["project"] = project
-        if history:
-            body["refusal_history"] = recall(history, context, plan)
+        if scope:
+            body["refusal_history"] = recall(current_history(), context, plan)
         ticket=runner.sign(dict(body,review=review_card.build(state,report,plan)))
         require(file_hash(args.db)==digest and file_hash(args.against)==state["snapshot"]
                 and runner.previous(args.prior)["revision"]==state["revision"], "inputs changed while preparing")
@@ -274,10 +293,10 @@ def run(args, runner):
                 os.link(staged,args.dest)
             return dict(ticket=ticket["revision"],status=ticket["status"],plan=plan,
                         verified_history=checked,requires_mapping_confirmation="rename" in plan,
-                        **({"refusal_history": body["refusal_history"]} if history else {}))
+                        **({"refusal_history": body["refusal_history"]} if scope else {}))
         supplied=runner.pinned(args.ticket)
         if "refusal_history" in supplied:
-            require(history, "reviewed ticket needs --history and --scope for verification")
+            require(scope, "reviewed ticket needs --history and --scope for verification")
             require(ledger_hash(supplied["refusal_history"]) == ledger_hash(body["refusal_history"]),
                     "refusal history or scope changed, regenerate the ticket for review")
         if "feeds_kind" not in supplied.get("review",{}):
@@ -295,8 +314,8 @@ def run(args, runner):
         if "rename" in plan:
             require(approval.get("confirm_mapping_and_exclusions") is True,
                     "owner must confirm mapping and excluded fields")
-        if history:
-            require(ledger_hash(recall(history, read(scope), plan)) == ledger_hash(body["refusal_history"]),
+        if scope:
+            require(ledger_hash(recall(current_history(), read(scope), plan)) == ledger_hash(body["refusal_history"]),
                     "refusal history or scope changed, regenerate the ticket for review")
         # Fresh path, same volume, never overwrite the incoming snapshot or previous deliveries.
         os.link(scratch,args.dest)

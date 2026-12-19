@@ -18,11 +18,14 @@ import tickets
 import business
 import handoff
 import timeline
+import regressions
+import briefing
+import intake
 import review_card
 import ingest_ddl
 import csv
 
-SUPPORT = (concepts,tickets,business,review_card,ingest_ddl,handoff,timeline)
+SUPPORT = (concepts,tickets,business,review_card,ingest_ddl,handoff,timeline,regressions,briefing,intake)
 from flow import require, read, write, ledger_hash, fingerprint, file_hash, encode
 
 ROOT = Path(__file__).resolve().parent
@@ -165,9 +168,12 @@ def pack(args):
     validate_views(views, spec)
     sources = f.evidence(spec, args.file.parent, old)
     extensions = {}
-    project=timeline.project(getattr(args,'project',None),state)
+    attachments=intake.collect(args,state)
+    extensions.update(attachments)
+    project=timeline.project(attachments.get("project",getattr(args,"project",None)),state)
     if project:
         extensions['project']=project
+    intake.merge((state or {}).get('facts',{}),extensions.get('facts',{}))
     if meta:
         for rule in meta["rules"].values():
             require(sources[rule["citation"]]["sha256"]==rule["source"],"rule source changed during build")
@@ -200,6 +206,7 @@ def previous(root, *, preview=False):
         memory=pinned(root/"handoff.json")
         require(memory==sign(handoff.index(state)), "handoff does not match receipt, retrieve current release")
     timeline.validate(root,state,preview)
+    regressions.validate(root,state,preview)
     if preview:
         return state
     for m, entry in state["periods"].items():
@@ -508,7 +515,7 @@ def evaluate(args, job, prior, control, policy, db):
         candidate = sign(candidate)
         versions[candidate["revision"]] = candidate
     checks.append(control)
-    reconcile(candidate["spec"], reports, checks)
+    reconcile(candidate["spec"], reports, regressions.active_checks(checks,prior=prior,job=job))
     impact = f.impact(active, candidate) if change else {}
     if change:
         for m, result in reports.items():
@@ -569,6 +576,17 @@ def close(args):
                           release=job["revision"], controls=checks, dispatch=ledger_hash(dispatch), snapshot=digest))
         state.pop("revision")
         state=sign(dict(state,journal=timeline.append(args,job,prior,state,stage)))
+        evidence=intake.collect(args,prior,job=job)
+        if evidence:
+            require(evidence["project"]==state["journal"]["project"],"supply intake with the bound project")
+            job_for_checks={**job,**evidence}
+        else:
+            job_for_checks=job
+        facts=intake.merge((prior or {}).get("facts",{}),job_for_checks.get("facts",{}))
+        if facts:
+            require(all(row["since"]<=args.month for row in facts.values()),"unissued business fact")
+            state=sign({**{k:v for k,v in state.items() if k!="revision"},"facts":facts})
+        state=regressions.publish(stage,state,prior,job_for_checks,audit,args)
         if "compilation" in job:
             entries=handoff.record(candidate,prior,job,args.month,audit["impact"],audit["changed"]) if (
                 not prior or job["revision"]!=prior["release"]) else prior["decisions"]
@@ -589,11 +607,18 @@ def close(args):
 
 def main():
     argv = sys.argv[1:]
-    if argv[:1] in (["remember"],["recall"]):
+    if argv[:1] in (["remember"],["recall"],["brief"],["regress"]):
         try:
             if (ROOT/"job.json").exists():
                 check_runtime()
-            print(encode(tickets.history_cli(argv)))
+            runner=sys.modules[__name__]
+            if argv[0]=="brief":
+                answer=briefing.run(argv[1:],runner)
+            elif argv[0]=="regress":
+                answer=regressions.cli(argv,runner)
+            else:
+                answer=tickets.history_cli(argv)
+            print(encode(answer))
             return 0
         except (ValueError,OSError,KeyError,TypeError,AttributeError,IndexError) as e:
             print(encode({"error":str(e)[:400]}),file=sys.stderr)
@@ -630,6 +655,8 @@ def main():
                 p.add_argument("--approval", type=Path, required=True)
     else:
         p.add_argument("--dest", type=Path, required=True)
+        p.add_argument("--intake",type=Path)
+        p.add_argument("--history",type=Path)
         if pack_mode:
             p.add_argument("--start")
             p.add_argument("--project")

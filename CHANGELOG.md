@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0
+
+- Accept scoped facts and refusals alongside current business inputs. Carry them forward without a shared chat.
+- Combine a change notice, dated questions and prior proposal checks in one compact brief.
+- Record and replay correction and refusal cases during publication. Expose offline inspection and preserve earlier controls across authorized restatements.
+
 ## 0.13.0
 
 - Resolve business questions against dated formula evidence and reviewed aliases. Preserve superseded reports and select the first, dated or latest delivery. Older bundles expose only retained evidence.
