@@ -16,7 +16,7 @@ def _routes(report):
             yield effect.get("month"), effect.get("routes", {})
 
 
-def build(state, report, plan):
+def build(state, report, plan, *, legacy=False):
     """Bind just the relevant labels, consumers and versioned route definitions."""
     active = state.get("active")
     versions = state.get("versions", {})
@@ -43,7 +43,25 @@ def build(state, report, plan):
         shared = [k for k in keys if k in outputs]
         if shared:
             feeds[name] = shared
-    return dict(scope=model.get("spec", {}).get("scope", ""), fields={
+    summary = {}
+    if not legacy:
+        if report.get("schema"):
+            summary["feeds_kind"] = "potential"
+        else:
+            # Routes are evidence for a single intervention, not a complete impact list.
+            summary["feeds_kind"] = "observed"
+            actual = {}
+            for record in report.get("history", {}).values():
+                for name in record["consumers"]:
+                    actual.setdefault(name, set()).update(record.get("feed_fields", {}).get(name, []))
+            feeds = {name: sorted(keys) for name, keys in actual.items()}
+    scope=model.get("spec", {}).get("scope", "")
+    if not legacy and len(versions)>1:
+        # A free-text introduction can outlive a change of attribution. The
+        # periods and their versioned definitions are authoritative here.
+        months=sorted(report.get("history",{}))
+        scope=("历史数据修复 · " + "、".join(months)) if months else "核对来件字段映射"
+    return dict(**summary, scope=scope, fields={
         k: {p: dictionary[k][p] for p in ("label", "unit") if dictionary[k].get(p)}
         for k in sorted(used) if k in dictionary}, feeds=feeds, paths=paths)
 
@@ -122,7 +140,7 @@ def _facts(ticket):
             if route:
                 paths.setdefault(tuple(route[:-1]), {})[route[-1]] = None
     for steps, targets in paths.items():
-        yield "路径 " + " → ".join([*map(str, steps), _list(targets)])
+        yield "排查路径 " + " → ".join([*map(str, steps), _list(targets)])
     months = ticket.get("verified_history", [])
     if months:
         yield f"临时副本已回放 {_list(months)}，各月结果与下游输出均与已发布记录一致。"

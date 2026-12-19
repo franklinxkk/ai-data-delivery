@@ -121,8 +121,13 @@ def run(args, runner):
             return dict(ticket=ticket["revision"],status=ticket["status"],plan=plan,
                         verified_history=checked,requires_mapping_confirmation="rename" in plan)
         supplied=runner.pinned(args.ticket)
-        if "review" not in supplied:
-            ticket=runner.sign(body)  # Recompute every legacy field for a pre-0.11 approval.
+        if "feeds_kind" not in supplied.get("review",{}):
+            # Check the original approved representation, including every old diagnostic.
+            for history in report.get("history",{}).values():
+                history.pop("feed_fields",None)
+            if "review" in supplied:
+                body["review"]=review_card.build(state,report,plan,legacy=True)
+            ticket=runner.sign(body)
         require(supplied["revision"]==ticket["revision"],"ticket stale or changed, regenerate")
         approval=read(args.approval)
         require(approval.get("ticket")==ticket["revision"] and approval.get("approve") is True

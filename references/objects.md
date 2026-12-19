@@ -50,3 +50,5 @@ set 按 对象.属性 或 对象.fields.字段 修改或新增，null 删除，j
 ## 异常
 
 python app/close.py ticket --prior LAST --against LAST.db --db BAD.db --dest ticket.json --html 审核.html 自动生成待审批单和离线审核页，包含 plan、单字段验证、影响端及历史回放。先核对映射和排除项，不明确时用 diagnose。业务人员在页面核对拟改值、范围与排除项，填写姓名和依据后导出决定。仅批准可用 python app/close.py restore --prior LAST --against LAST.db --db BAD.db --ticket ticket.json --approval 决定.json --dest NEW.db 生成副本，再做当期月结。禁止代签。详见 [审批与限制](close.md)。
+
+Agent 读取工单时，review.feeds_kind 为 potential 表示改名前的可能影响，为 observed 表示实际历史差异。review.feeds 给出接收端到字段的映射。分月看 diagnosis.history 下的 feed_fields。单字段试还原路径不能覆盖联合变化。旧单缺少 feeds_kind 时，实际受影响端以 diagnosis.history 各月 consumers 为准。

@@ -1,4 +1,4 @@
-# AI Data Delivery · 0.11.0
+# AI Data Delivery · 0.11.1
 
 [Monthly delivery](references/objects.md) now binds DDL, field labels and reviewed rule rows. Preview selected definitions, pack a change sheet directly, and give the owner a local approval page with old and proposed values, exclusions and downstream effects.
 

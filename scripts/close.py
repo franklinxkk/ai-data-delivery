@@ -268,10 +268,21 @@ def paths(model, ref, outputs=None):
     return routes
 
 
-def changed_feeds(views, before, after):
+def changed_feed_fields(views, before, after):
+    # Apply the consumer's exclusion before comparing. Group-level effects can
+    # require several rows to be restored together and never appear in a probe.
     previous_feeds = feeds(views, before)
-    return sorted(k for k, payload in feeds(views, after).items()
-                  if ledger_hash(payload) != ledger_hash(previous_feeds[k]))
+    result = {}
+    for name, payload in feeds(views, after).items():
+        changed = sorted(k for k,v in payload.items()
+                         if ledger_hash([v]) != ledger_hash([previous_feeds[name][k]]))
+        if changed:
+            result[name] = changed
+    return result
+
+
+def changed_feeds(views, before, after):
+    return sorted(changed_feed_fields(views, before, after))
 
 
 def examples(changes, n=2):
@@ -404,8 +415,9 @@ def diagnose(args):
                 if ledger_hash(result) != entry["report"]:
                     expected = read(args.prior / (m + ".json"))
                     diff = list(f.delta(expected, result))
+                    changed = changed_feed_fields(state["views"],expected,result)
                     reports[m] = dict(differences=len(diff), examples=examples(diff),
-                                      consumers=changed_feeds(state["views"], expected, result))
+                                      consumers=sorted(changed), feed_fields=changed)
                     history.append((m, model, expected, result))
             answer.update(history=reports, probes=[], next="Review isolated effects. Reconcile all changes upstream and rerun the full close.")
             if history and edits:

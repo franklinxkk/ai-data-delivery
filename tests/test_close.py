@@ -119,6 +119,8 @@ class CloseTests(unittest.TestCase):
         incident=['--prior','3','--db',self.db,'--against','trusted.db']
         t=self.cmd('b/close.py','ticket',*incident,'--dest','t.json','--html','t.html')
         self.assertIn('票价',(self.d/'t.html').read_text('utf8'))
+        self.assertEqual(read(self.d/'t.json')['review']['feeds'],
+                         {'cash':['total'],'settle':['items'],'question':['items']})
         approve=dict(ticket=t['ticket'],approve=True,reviewer='Li',basis='回查票面记录')
         self.cmd('b/close.py','restore',*incident,'--ticket','t.json','--approval',
                  save(self.d/'approval.json',approve),'--dest','corrected.db')

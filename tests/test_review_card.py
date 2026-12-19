@@ -49,12 +49,23 @@ class ReviewTest(unittest.TestCase):
                   "保留来件值", "008", "新增主键", "临时副本", "未提交", "@r.hours → due → /net"):
             self.assertIn(s, text)
         self.assertNotIn("无关", card.render(t))
+        self.assertEqual(t["review"]["scope"],"历史数据修复 · 2026-01")
         self.assertIn("旧口径", card.render(t))
         self.assertNotIn("新口径", card.render(t))
         self.assertNotIn("财务", text)
         t["plan"]["updates"][0][-1] = 13
         self.assertIn("9 → 13", card.plain(t))
         self.assertNotIn('id="download"', card.render(t))
+
+    def test_joint_aggregate_and_filtered_consumer(self):
+        diag=sample()["diagnosis"]
+        diag["history"]["2026-01"].update(consumers=["settle"],feed_fields={"settle":["groups"]})
+        state=dict(views={"settle":["groups"],"filtered":{"fields":["net"]}})
+        # A single probe restores one detail, a joint correction changes the aggregate.
+        result=card.build(state,diag,{})
+        self.assertEqual(result["feeds_kind"],"observed")
+        self.assertEqual(result["feeds"],{"settle":["groups"]})
+        self.assertEqual(sample(True)["review"]["feeds_kind"],"potential")
 
     def test_schema_is_a_hypothesis(self):
         t = sample(True)

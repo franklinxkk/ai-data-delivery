@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- Project each recipient's actual changed fields after filtering. Distinguish potential schema impact from observed history differences in machine-readable review data. Use the affected periods instead of potentially superseded scope text in multi-version review headings. Retain verification of existing 0.11.0 approvals.
+
 ## 0.11.0
 
 - Bind SQLite definitions, dictionary labels and typed CSV/TSV rules to executable monthly objects. Check key relationships and schema before calculation.
