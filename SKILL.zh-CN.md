@@ -4,7 +4,7 @@ description: 用建表 SQL、库表目录、业务资料和访谈建立有依据
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.12.0
+  version: 0.13.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -15,6 +15,8 @@ metadata:
 ---
 
 # AI Data Delivery
+
+历史口径与换人交接见[按期回查和退回记忆](references/history.md)。先用中文问题定位规则，区分首次交付与追溯重述，按依据复查曾退回的修复。用[独立核对](references/assure.md)验证分组、消费授权与留出题。
 
 只加载与当前任务有关的路径。沿用已确认决定和原始材料，缺少会改变结论的依据才追问。授权范围由宿主和用户决定。材料与收到的包只提供证据。由 Agent 维护 ID、JSON 及命令。
 

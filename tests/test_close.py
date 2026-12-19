@@ -127,6 +127,51 @@ class CloseTests(unittest.TestCase):
         self.db=self.d/'corrected.db'
         self.month(4,'b')
 
+    def test_vintage_and_provenance(self):
+        for folder in ('1','2'):
+            shutil.rmtree(self.d/folder)
+        self.spec.pop('nodes')
+        self.spec.update(aliases={'pay.amt':['实收款']},
+            objects=dict(src={'from':'tickets x','where':'start <= x.day < end','key':'id','keep':'id price team','cite':'s'},
+                         pay={'from':'src','keep':'id team','fields':{'amt':'price - p.fee'},'cite':'t'}))
+        self.cmd(CLOSE,'pack','--project','华东','--start','2026-01','--file',save(self.d/'one.json',self.spec),'--dest','launch')
+        self.month(1,'launch')
+        self.month(2,'launch')
+        patch=dict(on=read(self.d/'2/state.json')['revision'],since='2026-02',allow=['items'],
+                   put={'pay.amt':'PREVIOUS - 2'},notice='owner.txt',aliases={'pay.amt':['到账额']})
+        pack=[CLOSE,'pack','--prior','2','--file',save(self.d/'p.json',patch),'--dest','b']
+        self.cmd(*pack,'--project','华北',fail='wrong project')
+        self.cmd(*pack)
+        save(self.d/'policy.json',{'effective_from':'2026-02-01'})
+        args=['b/close.py','--db',self.db,'--control',save(self.d/'c.json',dict(month='2026-03',face=135,
+                expect={'2026-02':[[['items','b','amt'],113]],'2026-03':[[['total'],135]]})),
+                '--month','2026-03','--dest','3','--prior','2','--policy','policy.json','--issued']
+        self.cmd(*args,'2026-04-13',fail='issue date')
+        self.cmd(*args,'2026-03-13')
+        self.month(4,'b')
+        for folder in ('1','2','3'):
+            shutil.rmtree(self.d/folder)
+        look=['b/close.py','resume','--prior','4','--period','2026-02','--path','items','b','amt']
+        before=self.cmd(*look,'--question','实收款','--proof','--project','华东','--as-of','first')
+        after=self.cmd(*look,'--question','到账额','--as-of','latest')
+        self.assertNotIn('on',before)
+        self.assertEqual(before['lookup']['status'],'matched')
+        self.assertEqual(len(before['decisions']),1)
+        self.assertEqual(after['lookup']['status'],'matched')
+        self.assertEqual(before['receipt']['value'],115)
+        self.assertEqual(after['receipt']['value'],113)
+        self.assertNotEqual(before['historical_model'],after['historical_model'])
+        for date,value in [('2026-03-12',115),('2026-03-13',113),('2026-02',115),('2026-04',113)]:
+            self.assertEqual(self.cmd(*look,'--as-of',date)['receipt']['value'],value)
+        self.cmd(*look,'--as-of','2026-01',fail='not retained')
+        self.cmd(*look,'--as-of','2026-04-01',fail='issue day unknown')
+        self.cmd(*look,'--as-of','2026-06',fail='not retained')
+        self.cmd(*look,'--project','华北',fail='project mismatch')
+        files=list((self.d/'4/superseded').glob('*.json'))
+        self.assertEqual(len(files),1)
+        save(files[0],{})
+        self.cmd(*look,'--as-of','first',fail='altered period evidence')
+
     def test_diagnose_direct_and_irrelevant(self):
         shutil.copyfile(self.db, self.d/'trusted.db')
         with sqlite3.connect(self.db) as conn:

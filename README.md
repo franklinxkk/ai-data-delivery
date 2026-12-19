@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.12.0
+# AI Data Delivery · 0.13.0
+
+For Chinese handoff questions, dated receipts and rejected proposals use [history](references/history.md). Check an independent rollup, a consumer grant or held-out answers with [assure](references/assure.md).
 
 [Resume a handoff](references/objects.md) from a published receipt without chat history. Amend individual joins and formulas, reuse verified compiled objects, and verify periods before release. Review the proposed differences first and expand the evidence on demand.
 

@@ -6,11 +6,13 @@
 
 只需上一期完整结果 LAST、已核实的新原件和可执行程序。不要转交聊天记录。交付包 app/close.py 与 C 支持同样命令。接手时只看本节即可。
 
+    C resume --prior LAST --question "这笔停机扣款算谁的" --proof
+    C resume --prior LAST --period 2026-02 --as-of first --path items W1 owner
     C resume --prior LAST --file 更正.md
     C resume --prior LAST owner orders.net
     C pack --prior LAST --file change.json --dest app2
 
-resume 按通知里出现的字段和物理表检索。也可显式选字段、对象.字段、对象名或表名。无选择时返回索引。需要证据定位加 --proof。加 --period YYYY-MM 查历史，历史结果不可当最新回执。旧版缺失的决定标为只见存量月份。
+按期查原值用 first，最新重述用 latest，指定月或已知签发日可按时点查。中文命中多个候选时先区分角色。查旧退回用 recall，附带依据的审核见[历史与退回](history.md)。resume 支持按通知里的字段和物理表检索。也可显式选字段、对象.字段、对象名或表名。无选择时返回索引。需要证据定位加 --proof。加 --period YYYY-MM 查历史，历史结果不可当最新回执。旧版缺失的决定标为只见存量月份。
 
 ~~~json
 {"on":"resume 返回的 on","since":"2026-04","allow":["details","teams"],"notice":"更正.md",
@@ -26,6 +28,8 @@ handoff.json 是可独立查阅的决定索引，随完整输出一起保存。r
 ## 首建
 
 C pack --start 2026-01 --file model.json --dest app
+
+可加 --project 企业项目编号。JSON 顶层可加 "aliases":{"bill.net":["净额","实际扣款"]}，只登记已确认的计算字段别名。
 
 ```json
 {"scope":"按月计件","evidence":{"a":["原件.md",2]},"params":{"fee":5},

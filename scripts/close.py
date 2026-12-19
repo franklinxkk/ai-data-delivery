@@ -17,11 +17,12 @@ import concepts
 import tickets
 import business
 import handoff
+import timeline
 import review_card
 import ingest_ddl
 import csv
 
-SUPPORT = (concepts,tickets,business,review_card,ingest_ddl,handoff)
+SUPPORT = (concepts,tickets,business,review_card,ingest_ddl,handoff,timeline)
 from flow import require, read, write, ledger_hash, fingerprint, file_hash, encode
 
 ROOT = Path(__file__).resolve().parent
@@ -164,6 +165,9 @@ def pack(args):
     validate_views(views, spec)
     sources = f.evidence(spec, args.file.parent, old)
     extensions = {}
+    project=timeline.project(getattr(args,'project',None),state)
+    if project:
+        extensions['project']=project
     if meta:
         for rule in meta["rules"].values():
             require(sources[rule["citation"]]["sha256"]==rule["source"],"rule source changed during build")
@@ -195,6 +199,7 @@ def previous(root, *, preview=False):
     if "decisions" in state:
         memory=pinned(root/"handoff.json")
         require(memory==sign(handoff.index(state)), "handoff does not match receipt, retrieve current release")
+    timeline.validate(root,state,preview)
     if preview:
         return state
     for m, entry in state["periods"].items():
@@ -562,6 +567,8 @@ def close(args):
                           effective=job["since"] or job["start"],
                           active=candidate["revision"], versions=versions, views=job["views"],
                           release=job["revision"], controls=checks, dispatch=ledger_hash(dispatch), snapshot=digest))
+        state.pop("revision")
+        state=sign(dict(state,journal=timeline.append(args,job,prior,state,stage)))
         if "compilation" in job:
             entries=handoff.record(candidate,prior,job,args.month,audit["impact"],audit["changed"]) if (
                 not prior or job["revision"]!=prior["release"]) else prior["decisions"]
@@ -582,6 +589,15 @@ def close(args):
 
 def main():
     argv = sys.argv[1:]
+    if argv[:1] in (["remember"],["recall"]):
+        try:
+            if (ROOT/"job.json").exists():
+                check_runtime()
+            print(encode(tickets.history_cli(argv)))
+            return 0
+        except (ValueError,OSError,KeyError,TypeError,AttributeError,IndexError) as e:
+            print(encode({"error":str(e)[:400]}),file=sys.stderr)
+            return 2
     pack_mode = argv[:1] == ["pack"]
     focus = argv[:1] in (["focus"], ["card"], ["delta"], ["resume"])
     ticket = argv[:1] in (["ticket"], ["restore"])
@@ -594,6 +610,10 @@ def main():
             p.add_argument("--file",type=Path)
         if argv[0]=="resume":
             p.add_argument("--period")
+            p.add_argument("--question")
+            p.add_argument("--as-of")
+            p.add_argument("--project")
+            p.add_argument("--path",nargs="+")
             p.add_argument("--proof",action="store_true")
     elif diagnosis:
         p.add_argument("--db", type=Path, required=True)
@@ -601,6 +621,8 @@ def main():
         p.add_argument("--limit", type=int, default=24)
         if ticket:
             p.add_argument("--dest", type=Path, required=True)
+            p.add_argument("--scope",type=Path)
+            p.add_argument("--history",type=Path)
             if argv[0] == "ticket":
                 p.add_argument("--html",type=Path)
             if argv[0] == "restore":
@@ -610,12 +632,14 @@ def main():
         p.add_argument("--dest", type=Path, required=True)
         if pack_mode:
             p.add_argument("--start")
+            p.add_argument("--project")
             p.add_argument("--base")
             p.add_argument("--allow",nargs="+")
             p.add_argument("--file", type=Path, required=True)
         else:
             p.add_argument("--db", type=Path, required=True)
             p.add_argument("--month", required=True)
+            p.add_argument("--issued")
             p.add_argument("--control", type=Path, required=True)
             p.add_argument("--policy", type=Path)
     args=p.parse_args(argv[1:] if pack_mode or focus or diagnosis else argv)
@@ -628,7 +652,12 @@ def main():
             answer = diagnose(args)
         elif focus:
             if argv[0]=="resume":
-                answer=handoff.recall(previous(args.prior,preview=True),args.ids,args.file,args.period,args.proof)
+                if (ROOT/"job.json").exists():
+                    check_runtime()
+                state,receipt=timeline.select(args,previous(args.prior,preview=True))
+                answer=handoff.recall(state,args.ids,args.file,args.period,args.proof,question=args.question)
+                if receipt:
+                    answer["receipt"]=receipt
             elif argv[0]=="delta":
                 # Preview from the pinned model alone. Pack still re-checks the complete receipt.
                 answer=business.delta(f.load_model(args.prior/"model.json"),args.ids,args.file)

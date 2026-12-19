@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0
+
+- Resolve business questions against dated formula evidence and reviewed aliases. Preserve superseded reports and select the first, dated or latest delivery. Older bundles expose only retained evidence.
+- Recall scoped refusals on proposals and review cards. Check changed evidence again before restoration.
+- Add explicit local checks for grouped results, consumer grants and held-out tasks. No external system is assumed to be verified.
+
 ## 0.12.0
 
 - Persist adopted decisions in the monthly receipt. Resume the current or historical model by selected fields, notice and source references.

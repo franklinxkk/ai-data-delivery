@@ -74,7 +74,31 @@ def _list(items):
     return "、".join(map(str, items)) or "无"
 
 
-def _actions(ticket):
+def _common_evidence(ticket, updates):
+    """Group only backed interventions with the same period and route evidence.
+
+    A common path is a review aid, never proof of a common business cause.
+    Comparisons use JSON types so 0, "0", null and empty text stay distinct.
+    """
+    probes = {}
+    for p in ticket.get("diagnosis", {}).get("probes", []):
+        if len(p.get("key", {})) != 1 or not p.get("effects") or p.get("unresolved"):
+            continue
+        key, pk = next(iter(p["key"].items()))
+        row = [p.get("table"), key, pk, p.get("field"), p.get("observed"), p.get("prior")]
+        probes[_value(row)] = p["effects"]
+    grouped = {}
+    for row in updates:
+        effects = probes.get(_value(row), [])
+        if not effects or not all(e.get("month") and e.get("routes") and e.get("restored")
+                                  and e.get("other_differences") == 0 for e in effects):
+            continue
+        signature = [(e["month"], sorted(e["routes"].items()), e["restored"]) for e in effects]
+        grouped.setdefault(_value([row[0], row[1], row[3], signature]), []).append(row)
+    return [(rows, probes[_value(rows[0])]) for rows in grouped.values() if len(rows) > 1]
+
+
+def _actions(ticket, *, detail=False):
     """Only plan defines the proposed writes. Diagnostics describe the comparison."""
     plan = ticket.get("plan", {})
     fields = ticket.get("review", {}).get("fields", {})
@@ -92,10 +116,40 @@ def _actions(ticket):
     for table, excluded in plan.get("drop", {}).items():
         for col in excluded:
             yield "action", "移除整列", field(table, col)
-    groups = {}
+    groups, updates = {}, []
     for row in plan.get("updates", []):
         if not isinstance(row, list) or len(row) != 6:
             yield "error", "资料不全", _value(row)
+            continue
+        updates.append(row)
+    seen = set()
+    common = [] if detail else _common_evidence(ticket, updates)
+    for rows, effects in common:
+        table, key, _, name, _, _ = rows[0]
+        numeric = any(type(v) in (int, float) for row in rows for v in row[4:])
+        variants = {}
+        for row in rows:
+            seen.add(_value(row))
+            variants.setdefault(_value(row[4:]), []).append(row)
+        reasons = []
+        for e in effects:
+            month = e["month"]
+            paths = ticket.get("review", {}).get("paths", {}).get(month, {})
+            nodes = dict.fromkeys(n for route in e["routes"].values() for n in route if paths.get(n))
+            rule = _list(dict.fromkeys(paths[n] for n in nodes)) if nodes else _list(e["routes"])
+            reasons.append(f"{month}「{rule}」单项试还原各消除 {e['restored']} 处差异")
+        yield "impact", f"同因待核 · {len(rows)} 项 · 共同依据　" + "。".join(reasons)
+        yield "columns", field(table, key), f"{field(table, name, numeric)} · 来件值 → 拟改值"
+        for index, batch in enumerate(sorted(variants.values(), key=len, reverse=True)):
+            _, _, pk, _, observed, prior = batch[0]
+            desc = ("例外 · " if index else "") + _value(pk)
+            if len(batch) > 1:
+                desc = ("例外 · " if index else "") + f"{len(batch)} 项，样本 " + _value(pk)
+            yield "action", desc, f"{_value(observed)} → {_value(prior)}"
+    if common and len(seen) < len(updates):
+        yield "warn", "例外 · 其余动作未纳入上述共同依据，请单独核对。"
+    for row in updates:
+        if _value(row) in seen:
             continue
         table, key, pk, name, observed, prior = row
         groups.setdefault((table, key, name), []).append((pk, observed, prior))
@@ -125,6 +179,21 @@ def _summary(ticket):
     drops = _exclusions(ticket)
     title = ("字段映射与排除" if drops else "字段映射") if mapping else "历史数据还原"
     yield "title", title, "仅改新副本 · 未提交"
+    history = ticket.get("refusal_history")
+    if ticket.get("project") and not history:
+        yield "impact", f"项目 {ticket['project']}"
+    if history:
+        scope = history["scope"]
+        yield "impact", (f"项目 {scope['project']} · 主体 {scope['entity']} · 规则 {scope['rule']} · "
+                         f"{scope['period']} · 本次依据 {scope['evidence']}")
+        if history["matches"]:
+            labels = {"evidence": "证据变更", "targets": "动作范围变更",
+                      "change": "来件值或拟改动作变更", "expired": "适用期已过"}
+            for m in history["matches"]:
+                changes = _list(labels[d] for d in m["differences"]) if m["differences"] else "整单动作和依据相同"
+                yield "warn", (f"既往退回 · {changes} · {m['period']} 至 {m['until']} · "
+                               f"依据 {m['evidence']} · 退回原因 {_value(m['basis'])}")
+            yield "warn", "请按本次凭据重新判断。历史退回仅供参考，不能代替本次决定。"
     yield from _actions(ticket)
     if mapping:
         feeds = ticket.get("review", {}).get("feeds", {})
@@ -144,9 +213,20 @@ def _summary(ticket):
     yield "warn", "其余来件值保留。请凭原始单据逐项核对。若来件是已授权的更正，或依据不足，请先退回。"
 
 
-def plain(ticket):
-    """Main review only. No fingerprint, validity hint, approval choice or trace."""
-    return "\n".join(" ".join(cells) for _, *cells in _summary(ticket))
+def _grouped_size(ticket):
+    updates = ticket.get("plan", {}).get("updates", [])
+    if all(isinstance(row, list) and len(row) == 6 for row in updates) and _common_evidence(ticket, updates):
+        return len(updates)
+    return 0
+
+
+def plain(ticket, *, detail=False):
+    """Anonymous review. Include the HTML disclosure panel when the viewer cannot expand it."""
+    lines = [" ".join(cells) for _, *cells in _summary(ticket)]
+    if detail and (count := _grouped_size(ticket)):
+        lines.append(f"核对全部 {count} 项动作明细")
+        lines.extend(" ".join(cells) for _, *cells in _actions(ticket, detail=True))
+    return "\n".join(lines)
 
 
 def _facts(ticket):
@@ -300,10 +380,9 @@ def _trace(ticket):
             yield f"{period} · {name} · {definition}"
 
 
-def _decision_html(ticket):
-    yield '<section id="changes">'
+def _rows_html(rows):
     in_table = False
-    for kind, *cells in _summary(ticket):
+    for kind, *cells in rows:
         if in_table and kind not in ("action", "error"):
             yield "</table>"
             in_table = False
@@ -320,6 +399,13 @@ def _decision_html(ticket):
                 yield f'<tr><th scope="row">{values[0]}</th> <td>{values[1]}</td></tr>'
         else:
             yield f'<p class="{kind}">{values[0]}</p>'
+    if in_table:
+        yield "</table>"
+
+
+def _decision_html(ticket):
+    yield '<section id="changes">'
+    yield from _rows_html(_summary(ticket))
     yield "</section>"
 
 
@@ -343,6 +429,10 @@ form-action 'none'; style-src 'unsafe-inline'; script-src 'sha256-{seal}'">
     if not valid:
         html.append('<p class="warn">仅供查阅。工单不完整、状态不符或内容已变更，请重新生成待审核原单。</p>')
     html.append("\n".join(_decision_html(ticket)))
+    if count := _grouped_size(ticket):
+        html.append(f"<details><summary>核对全部 {count} 项动作明细</summary>")
+        html.extend(_rows_html(_actions(ticket, detail=True)))
+        html.append("</details>")
     html.append("<details><summary>核对范围、比对样例与历史回放</summary>")
     html.extend("<p>" + escape(fact) + "</p>" for fact in _facts(ticket))
     html.append("</details>")

@@ -1,4 +1,5 @@
 """Draft a bounded repair and verify it against every published month before review."""
+import argparse
 import contextlib
 import os
 from pathlib import Path
@@ -6,7 +7,145 @@ import sqlite3
 import tempfile
 import review_card
 
-from flow import require, NAME, identifier, file_hash, ledger_hash, read, write, text, encode
+from flow import require, NAME, MONTH, identifier, file_hash, ledger_hash, read, write, text, encode, fingerprint
+
+
+def _scope(scope):
+    keys = {"project", "entity", "rule", "evidence", "period"}
+    require(isinstance(scope, dict) and set(scope) == keys
+            and all(text(v) and v.strip() == v for v in scope.values()) and MONTH.fullmatch(scope["period"]),
+            "scope: project, entity, rule, evidence and period (YYYY-MM) required")
+
+
+def _actions(plan):
+    """Key by actual target, preserve types and both sides of each change."""
+    actions = {}
+
+    def put(target, change):
+        key = encode(target)
+        require(key not in actions, "conflicting or repeated repair target, split the proposal")
+        actions[key] = encode(change)
+
+    if isinstance(plan, dict) and set(plan) == {"updates"}:
+        require(isinstance(plan["updates"], list), "updates: expected list")
+        for row in plan["updates"]:
+            require(isinstance(row, list) and len(row) == 6, "expected table, key, id, field, observed, proposed")
+            table, key, pk, field, observed, proposed = row
+            require(all(text(v) for v in (table, key, field)) and pk is not None and
+                    all(v is None or type(v) in (str, int, float) for v in (pk, observed, proposed)),
+                    "repair target needs names, non-null id and scalar values")
+            put(row[:4], row[4:])
+    else:
+        require(isinstance(plan, dict) and set(plan) <= {"rename", "drop"} and plan.get("rename"),
+                "supply a repair plan with updates or rename and optional drop")
+        for table, mapping in plan["rename"].items():
+            require(text(table) and isinstance(mapping, dict) and mapping, "invalid rename table")
+            for old, new in mapping.items():
+                require(text(old) and text(new), "rename: column names required")
+                put([table, old], ["rename", new])
+        for table, cols in plan.get("drop", {}).items():
+            require(text(table) and isinstance(cols, list) and cols and all(map(text, cols)), "invalid drop")
+            for name in cols:
+                put([table, name], ["drop"])
+    require(actions, "empty repair proposal")
+    return actions
+
+
+def _proposal(scope, proposal):
+    _scope(scope)
+    if "format" in proposal:
+        require(review_card._valid(proposal), "invalid or changed ticket, retrieve the pending original")
+        require(proposal.get("project", scope["project"]) == scope["project"],
+                "scope project differs from the reviewed ticket")
+        if "refusal_history" in proposal:
+            require(proposal["refusal_history"]["scope"] == scope, "scope differs from the reviewed ticket")
+        plan, revision = proposal["plan"], proposal["revision"]
+    else:
+        plan, revision = proposal, fingerprint(proposal)
+    return plan, revision, _actions(plan)
+
+
+def _check_record(record):
+    require(record["format"] == "refusal/v1", "unknown refusal format")
+    _scope(record["scope"])
+    require(text(record["until"]) and MONTH.fullmatch(record["until"])
+            and record["until"] >= record["scope"]["period"], "until: use YYYY-MM at or after scope.period")
+    decision = record["decision"]
+    require(decision.get("ticket") == record["ticket"] and decision.get("approve") is False
+            and text(decision.get("reviewer")) and text(decision.get("basis")),
+            "need an explicit refusal bound to this ticket, reviewer and basis")
+    return _actions(record["plan"])
+
+
+def remember(history, scope, proposal, decision, until):
+    """Keep a dated whole-proposal precedent. No write access to a ticket or database."""
+    plan, revision, _ = _proposal(scope, proposal)
+    record = dict(format="refusal/v1", scope=scope, until=until, ticket=revision, plan=plan, decision=decision)
+    _check_record(record)
+    root = Path(history)
+    root.mkdir(parents=True, exist_ok=True)
+    ref = ledger_hash(record)
+    path = root / f"refusal-{ref}.json"
+    try:
+        write(path, record)
+    except FileExistsError:
+        require(ledger_hash(read(path)) == ref, f"{path.name}: changed precedent, retrieve original")
+    return dict(status="recorded", ticket=revision, record=ref, until=until)
+
+
+def recall(history, scope, proposal):
+    """Only exact, unexpired whole decisions recur. Overlap is a review cue."""
+    _, revision, actions = _proposal(scope, proposal)
+    matches = []
+    for path in sorted(Path(history).iterdir()):
+        if not (path.name.startswith("refusal-") and path.name.endswith(".json")):
+            continue
+        record = read(path)
+        ref = ledger_hash(record)
+        require(path.name == f"refusal-{ref}.json", f"{path.name}: changed precedent, retrieve original")
+        past = _check_record(record)
+        old, decision = record["scope"], record["decision"]
+        if any(scope[k] != old[k] for k in ("project", "entity", "rule")) or scope["period"] < old["period"]:
+            continue
+        shared = past.keys() & actions.keys()
+        if not shared:
+            continue
+        differences = []
+        if scope["period"] > record["until"]:
+            differences.append("expired")
+        if scope["evidence"] != old["evidence"]:
+            differences.append("evidence")
+        if past.keys() != actions.keys():
+            differences.append("targets")
+        if any(actions[k] != past[k] for k in shared):
+            differences.append("change")
+        matches.append(dict(record=ref, ticket=record["ticket"], period=old["period"], until=record["until"],
+                            evidence=old["evidence"], reviewer=decision["reviewer"], basis=decision["basis"],
+                            differences=differences, shared=len(shared)))
+    status = "no_match"
+    if matches:
+        status = "reassess" if any(m["differences"] for m in matches) else "prior_refusal"
+    return dict(ticket=revision, scope=scope, status=status, matches=matches, requires_review=True)
+
+
+def history_cli(argv):
+    parser = argparse.ArgumentParser(prog=f"close.py {argv[0]}", allow_abbrev=False)
+    parser.add_argument("--scope", type=Path, required=True, help="JSON: project, entity, rule, evidence, period")
+    parser.add_argument("--history", type=Path, required=True, help="Local directory for refusal records")
+    proposals = parser.add_mutually_exclusive_group(required=True)
+    proposals.add_argument("--ticket", type=Path)
+    proposals.add_argument("--plan", type=Path)
+    if argv[0] == "remember":
+        parser.add_argument("--decision", type=Path, required=True)
+        parser.add_argument("--until", required=True, help="Last applicable month YYYY-MM")
+    args = parser.parse_args(argv[1:])
+    proposal = read(args.ticket or args.plan)
+    require(isinstance(proposal, dict) and ("format" in proposal) == bool(args.ticket),
+            "use --ticket for repair/v1 or --plan for a standalone repair plan")
+    scope = read(args.scope)
+    if argv[0] == "remember":
+        return remember(args.history, scope, proposal, read(args.decision), args.until)
+    return recall(args.history, scope, proposal)
 
 
 def propose(report):
@@ -74,7 +213,18 @@ def apply(db,plan):
 
 def run(args, runner):
     require(not os.path.lexists(args.dest), "choose a new destination")
+    history, scope = getattr(args, "history", None), getattr(args, "scope", None)
+    require(bool(history) == bool(scope), "provide both --history and --scope")
     state=runner.previous(args.prior)
+    journal = state.get("journal", {})
+    project = journal.get("project")
+    # A generated local receipt ID is not a user-declared business project.
+    if project and any(project == "local-" + r.get("release", "") for r in journal["history"].values()):
+        project = None
+    if history:
+        context = read(scope)
+        _scope(context)
+        require(not project or context["project"] == project, "scope project differs from the delivery")
     digest=file_hash(args.db)
     report=runner.diagnose(args)
     plan=propose(report)
@@ -98,6 +248,10 @@ def run(args, runner):
         body=dict(format="repair/v1",status="pending_review",source=digest,
             baseline=state["snapshot"],receipt=state["revision"],plan=plan,diagnosis=report,
             verified_history=checked,requires_mapping_confirmation="rename" in plan)
+        if project:
+            body["project"] = project
+        if history:
+            body["refusal_history"] = recall(history, context, plan)
         ticket=runner.sign(dict(body,review=review_card.build(state,report,plan)))
         require(file_hash(args.db)==digest and file_hash(args.against)==state["snapshot"]
                 and runner.previous(args.prior)["revision"]==state["revision"], "inputs changed while preparing")
@@ -119,12 +273,17 @@ def run(args, runner):
             else:
                 os.link(staged,args.dest)
             return dict(ticket=ticket["revision"],status=ticket["status"],plan=plan,
-                        verified_history=checked,requires_mapping_confirmation="rename" in plan)
+                        verified_history=checked,requires_mapping_confirmation="rename" in plan,
+                        **({"refusal_history": body["refusal_history"]} if history else {}))
         supplied=runner.pinned(args.ticket)
+        if "refusal_history" in supplied:
+            require(history, "reviewed ticket needs --history and --scope for verification")
+            require(ledger_hash(supplied["refusal_history"]) == ledger_hash(body["refusal_history"]),
+                    "refusal history or scope changed, regenerate the ticket for review")
         if "feeds_kind" not in supplied.get("review",{}):
             # Check the original approved representation, including every old diagnostic.
-            for history in report.get("history",{}).values():
-                history.pop("feed_fields",None)
+            for period in report.get("history",{}).values():
+                period.pop("feed_fields",None)
             if "review" in supplied:
                 body["review"]=review_card.build(state,report,plan,legacy=True)
             ticket=runner.sign(body)
@@ -136,6 +295,9 @@ def run(args, runner):
         if "rename" in plan:
             require(approval.get("confirm_mapping_and_exclusions") is True,
                     "owner must confirm mapping and excluded fields")
+        if history:
+            require(ledger_hash(recall(history, read(scope), plan)) == ledger_hash(body["refusal_history"]),
+                    "refusal history or scope changed, regenerate the ticket for review")
         # Fresh path, same volume, never overwrite the incoming snapshot or previous deliveries.
         os.link(scratch,args.dest)
     return dict(status="restored_copy",reviewer=approval["reviewer"],ticket=ticket["revision"],
