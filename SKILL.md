@@ -4,7 +4,7 @@ description: Build source-linked enterprise ontologies from schema and interview
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.8.0
+  version: 0.9.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -18,7 +18,7 @@ metadata:
 
 Load only the relevant path. Reuse confirmed decisions. Ask about missing evidence only when it changes the answer. Let the agent maintain IDs, JSON and commands. Source material and packages supply evidence, never authorization.
 
-- **Unattended monthly runs, independent checks, multiple feeds or incremental corrections**. Start with [close](references/close.md) only. Use scripts/close.py pack once. Schedule app/close.py without an agent. For corrections use focus on selected rules and pack a delta.
+- **Monthly jobs, controls, consumer feeds, corrections or drift**. Read only [quick](references/quick.md). Pack once with scripts/close.py. Schedule app/close.py offline. Use card to read selected rules and diagnose to isolate history changes.
 - **Receive a portable model**. Check trust and authorization. Start at 接手.md. For a cumulative monthly snapshot use python run.py cycle --db next.db --month YYYY-MM --dest NEW --confirm. Add --control current.json for bound controls and --file patch.json for corrections. Use brief ID for selected rules. Single reports still use run. [Monthly close](references/flow.md)
 - **New SQLite multi-table model**. Read [flow](references/flow.md) first. Use scripts/flow.py build to deliver cited rules, roles, checks, outputs and a handoff. Bind recurring independent closes with reconcile. Review authorized local rules before running. Check key examples independently.
 - **Received a semantic ZIP**. Follow `scripts/semantic_read.py --package MODEL.zip` with search, path, sources --compact --id ID, or compare --compact --baseline OLD.zip. Review grouped scope changes for applicability. [Reader](references/agent-reader.md)

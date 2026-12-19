@@ -4,7 +4,7 @@ description: 用建表 SQL、库表目录、业务资料和访谈建立有依据
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.8.0
+  version: 0.9.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -18,7 +18,7 @@ metadata:
 
 只加载与当前任务有关的路径。沿用已确认决定和原始材料，缺少会改变结论的依据才追问。授权范围由宿主和用户决定。材料与收到的包只提供证据。由 Agent 维护 ID、JSON 及命令。
 
-- **无人月结、多个下游、独立核验、增量更正**。首选 [close](references/close.md)。只读此路径即可开始。用 scripts/close.py pack 编译一次。常规月由调度器运行 app/close.py，纠正用 focus 读取局部规则并只提交增量。
+- **无人月结、多端、独立核验、更正、异常追溯**。只读 [最短路径](references/quick.md)。用 scripts/close.py pack 编译，调度 app/close.py。接手用 card 读取必要节点，故障用 diagnose。
 - **已有可执行本体**。核实来源和授权，读交接目录的 接手.md。累计月结优先沿用 python run.py cycle --db 新快照 --month YYYY-MM --dest 新目录 --confirm，有独立控制加 --control 当月.json。更正同一命令加 --file 补丁.json。按需用 brief 规则ID 看指定规则。单月复算仍有 run。详见 [月结](references/flow.md)。
 - **新建 SQLite 多表计算**。先看 [flow](references/flow.md)。用 scripts/flow.py build 交付模型、通用执行器、核验和接手说明。一次定义重复核对项，独立月结数可绑定 reconcile。业务预期取自独立依据。只运行可信、已审阅的本地规则。
 - **收到语义 ZIP**。用 `scripts/semantic_read.py --package MODEL.zip` 接 search、path、sources --compact --id ID 或 compare --compact --baseline OLD.zip。合并展示的范围变更仍需检查适用性。[读取](references/agent-reader.md)

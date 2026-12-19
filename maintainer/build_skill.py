@@ -20,7 +20,7 @@ RUNTIME = FILES | {
         "__init__", "store", "serve", "knowledge", "knowledge_parsers", "semantic_package", "semantic_changes", "db_metadata", "replay", "citation",
         "metadata_service", "authoring_inspect", "ddl_integrity", "relation_hints", "material_task", "graph_image", "graph_view", "query_control", "scenario_contract", "ogs_export", "neo4j_export")),
     *("references/" + f + ".md" for f in (
-        "field", "field.zh-CN", "flow", "close", "architecture", "agent-reader", "modeling", "m1-m2-contract", "readonly-metadata", "semantic-package", "capture", "replay",
+        "field", "field.zh-CN", "flow", "close", "quick", "architecture", "agent-reader", "modeling", "m1-m2-contract", "readonly-metadata", "semantic-package", "capture", "replay",
         "question-workflow", "question-delivery", "query-control", "standards", "neo4j-interop")),
 }
 

@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.8.0
+# AI Data Delivery · 0.9.0
+
+[Quick start](references/quick.md) · Bind a source line, fetch selected rules and edit a single SQL fragment. Compare a trusted prior snapshot and replay one field at a time in memory to locate affected objects, output paths and consumers.
 
 **Run routine monthly closes without model calls.** [Pack a local SQLite job](references/close.md) with independent controls, historical checks, incremental corrections and change-only dispatch for multiple consumers.
 

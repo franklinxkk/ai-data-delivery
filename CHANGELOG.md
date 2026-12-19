@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Compile compact rule arrays, source line references and unique SQL fragment edits into the existing validated job format. Inspect selected nodes with card.
+- Report schema differences and examples of changed business outputs at close. Diagnose matching historical primary keys with read-only snapshots, in-memory field replay and actual feed comparisons.
+- Preserve the 0.8 monthly receipt and job formats. Use the new CLI for diagnostics on earlier receipts. Existing portable runners retain their pinned code.
+
 ## 0.8.0
 
 - Pack an offline monthly job for multiple consumers. Replay independent checks, compare previous deliveries and dispatch changed periods by consumer.

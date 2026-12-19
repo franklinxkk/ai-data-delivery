@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """An offline monthly job. No model, network, scheduler or installation required."""
 import argparse
+import contextlib
 import copy
 import datetime
 import json
@@ -72,9 +73,53 @@ def feeds(views, report):
     return result
 
 
+def compile_task(task, base, old):
+    """Expand compact author input into the one canonical flow spec, before validation."""
+    for tag, pair in task.get("evidence", {}).items():
+        if isinstance(pair, list) and len(pair) == 2 and type(pair[1]) is int:
+            name, line = pair
+            lines = (base / name).read_text(encoding="utf-8-sig").splitlines()
+            require(1 <= line <= len(lines) and lines[line-1].strip(), f"{tag}: need a nonempty line in {name}")
+            pair[1] = lines[line-1]
+    for section in ("nodes", "checks"):
+        for k, item in task.get(section, {}).items():
+            if isinstance(item, list):
+                require(3 <= len(item) <= 4 and all(isinstance(v, str) for v in item),
+                        f"{k}: use [definition, cite IDs, SELECT, optional key names]")
+                obj = dict(definition=item[0], cite=item[1].split(), sql=item[2])
+                if len(item) == 4:
+                    obj["key"] = item[3].split()
+                task[section][k] = obj
+    for k, edit in task.pop("edits", {}).items():
+        require(old and k in old["spec"]["nodes"] and k not in task.setdefault("nodes", {}),
+                f"{k}: edit one existing node once")
+        require(isinstance(edit, list) and len(edit) == 4 and all(f.text(x) for x in edit),
+                f"{k}: use [definition, new cite IDs, exact old SQL fragment, replacement]")
+        definition, ids, before, after = edit
+        node = old["spec"]["nodes"][k]
+        require(before != after and node["sql"].count(before) == 1, f"{k}: unique changed SQL fragment required")
+        require(ids.split() and set(ids.split()) <= task["evidence"].keys(), f"{k}: cite new evidence")
+        task["nodes"][k] = dict(definition=definition, cite=node["cite"] + ids.split(),
+                                sql=node["sql"].replace(before, after, 1))
+
+
+def card(model, ids):
+    spec = model["spec"]
+    rules = {k: v for section in ("roles", "nodes", "checks") for k, v in spec.get(section, {}).items()}
+    require(set(ids) <= rules.keys(), f"choose IDs from {list(rules)}")
+    summary = dict(base=model["revision"], params=spec.get("params", {}))
+    if not ids:
+        summary.update(rules={k: v["definition"] for k, v in rules.items()},
+                       outputs={k: v["from"] for k, v in spec["outputs"].items() if isinstance(v, dict)})
+    else:
+        summary["rules"] = {k: rules[k] for k in ids}
+    return summary
+
+
 def pack(args):
     task = read(args.file)
     old = f.load_model(args.prior / "model.json") if args.prior else None
+    compile_task(task, args.file.parent, old)
     if old:
         state = previous(args.prior)
         require(not args.start, "--start is only for an initial release")
@@ -176,6 +221,174 @@ def reconcile(spec, reports, evidence):
                         f"{m}: independent check failed at {path}")
 
 
+def paths(model, ref, outputs=None):
+    """One shortest static route per output. This alone does not prove row-level impact."""
+    routes, queue, seen = {}, [[ref]], {ref}
+    for route in queue:
+        for key, deps in model["dependencies"].items():
+            if key in seen or route[-1] not in deps:
+                continue
+            seen.add(key)
+            if key.startswith("/"):
+                if outputs is None or key[1:] in outputs:
+                    routes[key[1:]] = route + [key]
+            else:
+                queue.append(route + [key])
+    return routes
+
+
+def changed_feeds(views, before, after):
+    previous_feeds = feeds(views, before)
+    return sorted(k for k, payload in feeds(views, after).items()
+                  if ledger_hash(payload) != ledger_hash(previous_feeds[k]))
+
+
+def examples(changes, n=2):
+    return sorted(changes, key=lambda x: (-len(x["path"]), x["path"]))[:n]
+
+
+def sample(x):
+    if isinstance(x, bytes):
+        return {"blob_bytes": len(x)}
+    return x if not isinstance(x, str) or len(x) <= 120 else {"prefix": x[:120]}
+
+
+def cells(conn, table, key, cols):
+    columns = ", ".join(map(f.identifier, key + cols))
+    data = {}
+    for row in conn.execute(f"SELECT {columns} FROM main.{f.identifier(table)}"):
+        pk = row[:len(key)]
+        require(None not in pk and pk not in data, f"{table}: need a non-null unique key")
+        data[pk] = row[len(key):]
+    return data
+
+
+def compare_cells(old, new, models, limit):
+    actual, wanted = f.catalog(new), {}
+    for model in models:
+        wanted.update(model["entities"])
+    drift, changes, gaps, skipped = [], [], {}, []
+    count = 0
+    for table, t in wanted.items():
+        cur, key = actual.get(table, {}), t["key"]
+        missing = sorted(t["fields"].keys() - cur.get("fields", {}).keys())
+        extra = sorted(cur.get("fields", {}).keys() - t["fields"].keys())
+        if cur != t:
+            issue = dict(table=table, missing=missing, added=extra, compare=[])
+            drift.append(issue)
+            if key and key == cur.get("key") and missing and extra:
+                a, b = cells(old, table, key, missing), cells(new, table, key, extra)
+                overlap = a.keys() & b.keys()
+                for j, col in enumerate(missing):
+                    ref = f"@{table}.{col}"
+                    routes = [paths(model, ref) for model in models]
+                    info = dict(field=col, shared=len(overlap), absent=len(a)-len(overlap),
+                                routes=next((r for r in routes if r), {}), equal={})
+                    for i, name in enumerate(extra):
+                        info["equal"][name] = sum(a[p][j] == b[p][i] for p in overlap)
+                    if overlap:
+                        p = min(overlap, key=lambda p: (len(set(map(str, b[p]))) == 1, str(p)))
+                        info["example"] = dict(key=dict(zip(key, map(sample, p))), prior=sample(a[p][j]),
+                                               now=dict(zip(extra, map(sample, b[p]))))
+                    issue["compare"].append(info)
+            continue
+        if not key:
+            skipped.append(table)
+            continue
+        cols = sorted(set(t["fields"]) - set(key))
+        a, b = cells(old, table, key, cols), cells(new, table, key, cols)
+        if a.keys() != b.keys():
+            gaps[table] = dict(new=len(b.keys()-a.keys()), missing=len(a.keys()-b.keys()))
+        for p in sorted(a.keys() & b.keys(), key=str):
+            for i, column in enumerate(cols):
+                if type(a[p][i]) != type(b[p][i]) or a[p][i] != b[p][i]:
+                    count += 1
+                    if count <= limit:
+                        changes.append((table, key, p, column, a[p][i], b[p][i]))
+    return changes, dict(schema=drift, changed_cells=count, truncated=count>limit,
+                         unmatched_keys=gaps, without_key=skipped)
+
+
+def probe(db, change, history):
+    table, key, pk, column, before, now = change
+    ref = f"@{table}.{column}"
+    rec = dict(table=table, key=dict(zip(key, map(sample, pk))), field=column,
+               prior=sample(before), observed=sample(now), effects=[])
+    db.execute("savepoint one_field")
+    try:
+        where = " AND ".join(f.identifier(k) + " IS ?" for k in key)
+        sql = f"UPDATE main.{f.identifier(table)} SET {f.identifier(column)}=? WHERE {where}"
+        require(db.execute(sql, (before, *pk)).rowcount == 1, "cannot isolate one primary key")
+        for m, model, expected, observed in history:
+            result, _, _ = run_sql(db, model, m)
+            pending = {d["path"] for d in f.delta(expected, result)}
+            restored = [d for d in f.delta(expected, observed) if d["path"] not in pending]
+            # Recheck exact leaf presence/value even if the candidate removed a parent.
+            restored = [d for d in restored if same_leaf(expected, result, d["path"])]
+            if restored:
+                side = [d for d in f.delta(observed, result) if not same_leaf(expected, result, d["path"])]
+                rec["effects"].append(dict(month=m, restored=len(restored), examples=examples(restored),
+                    other_differences=len(side), routes=paths(model, ref, {d["path"][0] for d in restored})))
+    except (sqlite3.Error, ValueError, TypeError, KeyError) as exc:
+        rec["unresolved"] = str(exc)[:200]
+    finally:
+        db.execute("rollback to one_field")
+        db.execute("release one_field")
+    return rec
+
+
+def same_leaf(a, b, path):
+    def get(root):
+        try:
+            for part in path:
+                root = root[part]
+            return encode(root)
+        except (KeyError, TypeError, IndexError):
+            return None
+    return get(a) == get(b)
+
+
+def diagnose(args):
+    """Only inspect authorized frozen snapshots. Never issue a write to either file."""
+    state = previous(args.prior)
+    require(1 <= args.limit <= 100, "--limit must be 1..100")
+    require(file_hash(args.against) == state["snapshot"], "against: supply the exact prior snapshot")
+    digest = file_hash(args.db)
+    with contextlib.ExitStack() as stack:
+        def managed(db):
+            stack.callback(db.close)
+            return db
+        for path in (args.db, args.against):
+            require(not Path(str(path)+"-wal").exists(), "freeze standalone snapshots without WAL first")
+        old, db = managed(f.connection(args.against)), managed(f.connection(args.db))
+        models = list(state["versions"].values())
+        edits, answer = compare_cells(old, db, models, args.limit)
+        if answer["schema"]:
+            answer["next"] = "Confirm mapping with owner. Similar values alone do not authorize a rebind."
+        else:
+            history, reports = [], {}
+            for m, entry in state["periods"].items():
+                model = state["versions"][entry["version"]]
+                result, _, _ = run_sql(db, model, m)
+                if ledger_hash(result) != entry["report"]:
+                    expected = read(args.prior / (m + ".json"))
+                    diff = list(f.delta(expected, result))
+                    reports[m] = dict(differences=len(diff), examples=examples(diff),
+                                      consumers=changed_feeds(state["views"], expected, result))
+                    history.append((m, model, expected, result))
+            answer.update(history=reports, probes=[], next="Review isolated effects. Reconcile all changes upstream and rerun the full close.")
+            if history and edits:
+                require(not db.execute("SELECT 1 FROM sqlite_schema WHERE type='trigger'").fetchone(),
+                        "cannot probe databases containing triggers")
+                isolated = managed(sqlite3.connect(":memory:", cached_statements=0))
+                isolated.execute("pragma trusted_schema=off")
+                db.backup(isolated)
+                answer["probes"] = [probe(isolated, edit, history) for edit in edits]
+    require(digest == file_hash(args.db) and file_hash(args.against) == state["snapshot"],
+            "snapshot changed during diagnosis")
+    return answer
+
+
 def evaluate(args, job, prior, control, policy, db):
     month = args.month
     periods = prior["periods"] if prior else {}
@@ -192,7 +405,9 @@ def evaluate(args, job, prior, control, policy, db):
                 if t != physical.get(k):
                     now = physical.get(k, {}).get("fields", {})
                     missing = sorted(set(t["fields"]) - now.keys())
-                    raise ValueError(f"schema drift: {k}, missing {missing}. Restore the agreed schema or review the mapping")
+                    added = sorted(set(now) - t["fields"].keys())
+                    raise ValueError(f"schema drift: {k}, missing {missing}, added {added}. "
+                                     "Run close.py diagnose --prior LAST --db CURRENT.db --against LAST.db")
     else:
         require(job["parent"] is None and job["start"] == month, "missing prior delivery for this month")
     if change:
@@ -213,8 +428,12 @@ def evaluate(args, job, prior, control, policy, db):
         if old:
             result, raw, _ = run_sql(db, old, m)
             if m in periods:
-                require(ledger_hash(result) == periods[m]["report"],
-                        f"{m}: history drift under prior rules. Recover a clean input snapshot")
+                if ledger_hash(result) != periods[m]["report"]:
+                    expected = read(args.prior / (m + ".json"))
+                    diff = examples(f.delta(expected, result), 1)
+                    raise ValueError(f"{m}: history drift. Run close.py diagnose --prior LAST --db CURRENT.db "
+                                     f"--against LAST.db. Changed feeds {changed_feeds(job['views'], expected, result)}, "
+                                     f"example {encode(diff)}")
             if changed:
                 compare_old[m] = result
                 cache = unchanged(old, candidate["spec"], raw)
@@ -293,11 +512,16 @@ def close(args):
 def main():
     argv = sys.argv[1:]
     pack_mode = argv[:1] == ["pack"]
-    focus = argv[:1] == ["focus"]
+    focus = argv[:1] in (["focus"], ["card"])
+    diagnosis = argv[:1] == ["diagnose"]
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    p.add_argument("--prior", type=Path, required=focus)
+    p.add_argument("--prior", type=Path, required=focus or diagnosis)
     if focus:
         p.add_argument("ids", nargs="*")
+    elif diagnosis:
+        p.add_argument("--db", type=Path, required=True)
+        p.add_argument("--against", type=Path, required=True)
+        p.add_argument("--limit", type=int, default=24)
     else:
         p.add_argument("--dest", type=Path, required=True)
         if pack_mode:
@@ -308,12 +532,18 @@ def main():
             p.add_argument("--month", required=True)
             p.add_argument("--control", type=Path, required=True)
             p.add_argument("--policy", type=Path)
-    args=p.parse_args(argv[1:] if pack_mode or focus else argv)
+    args=p.parse_args(argv[1:] if pack_mode or focus or diagnosis else argv)
     try:
-        if focus:
+        if diagnosis:
+            answer = diagnose(args)
+        elif focus:
             state = previous(args.prior)
-            answer = f.brief(state["versions"][state["active"]], args.ids)
-            answer["months"] = sorted(state["periods"])
+            model = state["versions"][state["active"]]
+            if argv[0] == "card":
+                answer = card(model, args.ids)
+            else:
+                answer = f.brief(model, args.ids)
+                answer["months"] = sorted(state["periods"])
         else:
             answer = pack(args) if pack_mode else close(args)
         print(encode(answer))

@@ -70,6 +70,58 @@ class CloseTests(unittest.TestCase):
         if fail:self.assertFalse((self.d/str(i)).exists())
         return result
 
+    def test_diagnose_direct_and_irrelevant(self):
+        shutil.copyfile(self.db, self.d/'trusted.db')
+        with sqlite3.connect(self.db) as conn:
+            conn.execute("UPDATE tickets SET team='Q' WHERE id in ('a','d')")
+        conn.close()
+        original = self.db.read_bytes()
+        self.month(3, fail='diagnose')
+        call = ['a/close.py','diagnose','--prior','2','--db',self.db,'--against']
+        self.cmd(*call,self.db,fail='exact prior snapshot')
+        result = self.cmd(*call,'trusted.db')
+        self.assertEqual(result['history']['2026-01']['consumers'], ['question','settle'])
+        changed, ignored = result['probes']
+        self.assertEqual(changed['key'], {'id':'a'})
+        self.assertEqual(changed['effects'][0]['examples'][0]['path'],['items','a','team'])
+        self.assertEqual(changed['effects'][0]['routes']['items'],['@tickets.team','src','net','pay','/items'])
+        self.assertEqual(ignored['effects'], [])
+        self.assertTrue(self.cmd(*call,'trusted.db','--limit','1')['truncated'])
+        self.assertEqual(original,self.db.read_bytes())
+        with sqlite3.connect(self.db) as conn:
+            conn.execute('ALTER TABLE tickets RENAME COLUMN price TO unit')
+            conn.execute('ALTER TABLE tickets ADD COLUMN units INTEGER')
+        conn.close()
+        issue = self.cmd(*call,'trusted.db')['schema'][0]
+        self.assertEqual(issue['compare'][0]['equal'], {'unit':4, 'units':0})
+        self.assertEqual(issue['compare'][0]['routes']['total'], ['@tickets.price','src','/total'])
+
+    def test_compact_authoring_and_bounded_patch(self):
+        (self.d/'proof.txt').write_text('票面\n手续费另加二元\n','utf8')
+        self.spec['evidence']['s'] = ['proof.txt',1]
+        src = self.spec['nodes']['src']
+        self.spec['nodes']['src'] = ['票面','s',src['sql'],'id']
+        first = save(self.d/'small.json',self.spec)
+        self.cmd(CLOSE,'pack','--start','2026-01','--file',first,'--dest','small')
+        self.assertEqual(read(self.d/'small/job.json')['spec']['nodes']['src'],src)
+        brief = self.cmd('a/close.py','card','--prior','2','net')
+        self.assertEqual(list(brief['rules']), ['net'])
+        self.assertNotIn('quotes',brief)
+        amend = dict(base=brief['base'], since='2026-02',allow=['items'],
+            evidence={'u':['proof.txt',2]}, edits={'net':['额外扣费','u','price-:fee','price-:fee-2']})
+        cmd = [CLOSE,'pack','--prior','2','--file','edit.json','--dest','b']
+        save(self.d/'edit.json',amend)
+        self.cmd(*cmd)
+        save(self.d/'policy.json',{'effective_from':'2026-02-01'})
+        self.month(3,'b')
+        self.assertEqual(read(self.d/'3/2026-02.json')['items']['b']['amt'],113)
+        amend['edits']['net'][2]='e'
+        save(self.d/'edit.json',amend)
+        self.cmd(*cmd,fail='unique changed SQL')
+        amend['evidence']['u'][1]=0
+        save(self.d/'edit.json',amend)
+        self.cmd(*cmd,fail='nonempty line')
+
     def test_two_consumers_and_incremental(self):
         focus=self.cmd('a/close.py','focus','--prior','2','net')
         self.assertEqual(list(focus['rules']),['net'])
