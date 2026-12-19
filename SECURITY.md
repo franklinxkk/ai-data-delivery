@@ -18,3 +18,5 @@ The agent host supplies reasoning and permissions. `allowed-tools: Read` is an e
 The [ClawHub audit](https://clawhub.ai/franklinxkk/skills/ai-data-delivery/security-audit) is version-specific. Check the published version and scanner details before using a platform verdict for a local build. Offline 3D HTML embeds the visible definitions and quotations. Review its scope before sharing. Its browser policy blocks outgoing connections. [中文](SECURITY.zh-CN.md)
 
 Only run a reviewed close job against an authorized frozen SQLite file in a trusted local directory. The job contains executable queries, quotes, full historical results and per-consumer exports. Keep the full delivery private. Access control and transport belong to the host. Fingerprints detect inconsistencies, not source identity.
+
+Repair tickets contain row data. Restrict them like the source. Authenticate approvals outside the runner. Use trusted, frozen standalone SQLite files without WAL, review in isolation and restore only to a new file.

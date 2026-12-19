@@ -1,5 +1,18 @@
 # 无人月结 / Offline close
 
+## 语义对象与修复审批
+
+新建使用 [语义对象编译器](objects.md)。旧版 SQL 模型仍可用 pack、focus 和原有补丁，不能直接改写为对象模型。新程序包括 close.py、flow.py、concepts.py、tickets.py 及 job.json。原 0.9 交付可由新版脚本读取回执并辅助排查。
+
+```sh
+python app/close.py ticket --prior LAST --against LAST.db --db BAD.db --dest ticket.json
+python app/close.py restore --prior LAST --against LAST.db --db BAD.db --ticket ticket.json --approval review.json --dest recovered.db
+```
+
+第一条仅生成 pending_review。逐字段试验后在临时副本一起应用，核对所有历史结果和分端报表。仅为可隔离的单列主键变化或单表单列改名（最多一个额外列）提案。字段匹配以共有主键历史值为线索，必须验证业务含义和可移除字段。存在歧义、缺少历史记录、截断或联合重放不通过时停止，保留原件交给数据负责人。使用相同 --limit 重放。
+
+有权限的审核人或外部审批系统核对来源、操作、非目标变更及适用范围后提供 review.json，例如 {"ticket":"单据 revision","approve":true,"reviewer":"审核人","basis":"已核对的凭据编号"}。涉及映射另须 confirm_mapping_and_exclusions 为 true。不要自动生成批准。执行时按原件重新推导并绑定该单，拒绝过期、拒绝审批或已存在的目标。只发布新数据库副本，需支持硬链接。必须用新副本及当期独立控制数重跑完整月结后再分发。审核文件依赖可信的外部权限和保管，内容指纹不验证审核人身份。
+
 [紧凑建模、局部纠正与运行](quick.md) 直接编译到下述相同模型。card 与 focus 均校验上期回执，card 省去原文和历史列表。补丁的 base 仍绑定完整定义。行号在编译期解析为唯一原文，保存所选文件摘要。用原件或 focus 复核语义。旧程序保留原有指纹，可用新 scripts/close.py 读取 0.8 回执做诊断或编译下一次更正。
 
 ## 只读排查

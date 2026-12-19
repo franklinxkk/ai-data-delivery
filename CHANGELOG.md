@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- Compile semantic objects, temporal selection, joins, aggregation and allocation expressions to SQLite. Amend object properties while retaining prior effective periods and evidence.
+- Draft snapshot-bound repair tickets with isolated field tests and a joint history replay. Restore to a new file only with a matching approval.
+- Keep monthly jobs based on explicit SQL nodes and existing receipt readers. Newly packed applications include two additional standard-library modules.
+
 ## 0.9.0
 
 - Compile compact rule arrays, source line references and unique SQL fragment edits into the existing validated job format. Inspect selected nodes with card.

@@ -13,6 +13,8 @@ import tempfile
 
 sys.dont_write_bytecode = True
 import flow as f
+import concepts
+import tickets
 from flow import require, read, write, ledger_hash, fingerprint, file_hash, encode
 
 ROOT = Path(__file__).resolve().parent
@@ -112,13 +114,15 @@ def card(model, ids):
         summary.update(rules={k: v["definition"] for k, v in rules.items()},
                        outputs={k: v["from"] for k, v in spec["outputs"].items() if isinstance(v, dict)})
     else:
-        summary["rules"] = {k: rules[k] for k in ids}
+        summary["rules"] = {k: model.get("objects", {}).get(k, rules[k]) for k in ids}
     return summary
 
 
 def pack(args):
     task = read(args.file)
     old = f.load_model(args.prior / "model.json") if args.prior else None
+    semantic = "objects" in task or "set" in task or (old and "objects" in old)
+    objects = concepts.compile_objects(task, old) if semantic else None
     compile_task(task, args.file.parent, old)
     if old:
         state = previous(args.prior)
@@ -143,12 +147,22 @@ def pack(args):
     require(spec.get("reconcile"), "bind at least one independent control in reconcile")
     validate_views(views, spec)
     sources = f.evidence(spec, args.file.parent, old)
+    extensions = {}
+    if objects:
+        for name, obj in objects.items():
+            obj["cite"] = spec["nodes"][name]["cite"]
+            require(concepts.render(obj)["sql"] == spec["nodes"][name]["sql"],
+                    f"{name}: object and SQL disagree")
+        extensions["objects"] = objects
     job = sign(dict(format=FORMAT, spec=spec, views=views, sources=sources, parent=parent, start=start,
-                    since=since, allow=allow, runner=file_hash(__file__), engine=file_hash(f.__file__)))
+                    since=since, allow=allow, runner=file_hash(__file__), engine=file_hash(f.__file__),
+                    support={m.__name__:file_hash(m.__file__) for m in (concepts,tickets)}, **extensions))
     def publish(stage):
         write(stage / "job.json", job)
         shutil.copyfile(__file__, stage / "close.py")
         shutil.copyfile(f.__file__, stage / "flow.py")
+        for module in (concepts,tickets):
+            shutil.copyfile(module.__file__, stage / (module.__name__+".py"))
         return {"release": job["revision"], "since": since, "consumers": list(views)}
     return atomic_dir(args.dest, publish)
 
@@ -420,6 +434,8 @@ def evaluate(args, job, prior, control, policy, db):
     active = versions[prior["active"]] if prior else None
     candidate = (dict(engine=f.ENGINE, spec=job["spec"], sources=job["sources"], months=[*periods, month],
                       parent=prior["active"] if prior else None) if change or not prior else active)
+    if (change or not prior) and "objects" in job:
+        candidate["objects"] = job["objects"]
     reports, work, changes, compare_old, predicates = {}, {}, {}, {}, []
     for m in [*periods, month]:
         old = versions[periods[m]["version"]] if m in periods else active
@@ -464,10 +480,17 @@ def evaluate(args, job, prior, control, policy, db):
         model_confirmed_by_business=False)
 
 
-def close(args):
+def check_runtime():
     job = pinned(ROOT / "job.json")
     require(job["format"] == FORMAT and job["runner"] == file_hash(__file__) and job["engine"] == file_hash(f.__file__),
             "runtime changed, reopen reviewed package")
+    require(job["support"] == {m.__name__:file_hash(m.__file__) for m in (concepts,tickets)},
+            "support module changed, reopen reviewed package")
+    return job
+
+
+def close(args):
+    job = check_runtime()
     prior = previous(args.prior) if args.prior else None
     control = read(args.control)
     policy = read(args.policy) if args.policy else None
@@ -513,7 +536,8 @@ def main():
     argv = sys.argv[1:]
     pack_mode = argv[:1] == ["pack"]
     focus = argv[:1] in (["focus"], ["card"])
-    diagnosis = argv[:1] == ["diagnose"]
+    ticket = argv[:1] in (["ticket"], ["restore"])
+    diagnosis = argv[:1] == ["diagnose"] or ticket
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("--prior", type=Path, required=focus or diagnosis)
     if focus:
@@ -522,6 +546,11 @@ def main():
         p.add_argument("--db", type=Path, required=True)
         p.add_argument("--against", type=Path, required=True)
         p.add_argument("--limit", type=int, default=24)
+        if ticket:
+            p.add_argument("--dest", type=Path, required=True)
+            if argv[0] == "restore":
+                p.add_argument("--ticket", type=Path, required=True)
+                p.add_argument("--approval", type=Path, required=True)
     else:
         p.add_argument("--dest", type=Path, required=True)
         if pack_mode:
@@ -534,7 +563,11 @@ def main():
             p.add_argument("--policy", type=Path)
     args=p.parse_args(argv[1:] if pack_mode or focus or diagnosis else argv)
     try:
-        if diagnosis:
+        if ticket:
+            if (ROOT / "job.json").exists():
+                check_runtime()
+            answer = tickets.run(args, sys.modules[__name__])
+        elif diagnosis:
             answer = diagnose(args)
         elif focus:
             state = previous(args.prior)

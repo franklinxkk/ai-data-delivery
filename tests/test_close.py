@@ -122,6 +122,90 @@ class CloseTests(unittest.TestCase):
         save(self.d/'edit.json',amend)
         self.cmd(*cmd,fail='nonempty line')
 
+    def test_objects_to_computation_and_restatement(self):
+        del self.spec['nodes']
+        del self.spec['params']
+        self.spec['objects'] = {
+            "src":{"from":"tickets t","where":"start <= t.day < end","key":"id","cite":"s"},
+            "last":{"from":"tickets","latest":["team","day id"],"keep":"team id","cite":"s"},
+            "agg":{"from":"src","by":"team","fields":{"qty":"sum(price)"},"cite":"s"},
+            "pay":{"from":"src x","join":{"agg y":"x.team == y.team","last l":"l.team == x.team"},
+                   "keep":"id team","fields":{"amt":"x.price-5 if y.qty>0 else 0",
+                     "top":"first(x.team,x.price,x.id)","q":"total(x.price,x.team)"},"cite":"t","key":"id"}}
+        saved=save(self.d/'objects.json',self.spec)
+        self.cmd(CLOSE,'pack','--start','2026-01','--file',saved,'--dest','obj')
+        original=self.d
+        scratch=original/'swap'
+        scratch.mkdir()
+        shutil.copytree(original/'obj',scratch/'a')
+        self.d=scratch
+        self.month(1)
+        self.month(2)
+        card=self.cmd('a/close.py','card','--prior','2','pay')
+        self.assertNotIn('sql',card['rules']['pay'])
+        patch=dict(base=card['base'],since='2026-02',allow=['items'],
+            evidence={'fee':['../owner.txt','二月起扣七元。']},**{'set':{'pay.fields.amt':'x.price-7'}})
+        self.cmd(CLOSE,'pack','--prior','2','--file',save(self.d/'patch.json',patch),'--dest','b')
+        save(self.d/'policy.json',{'effective_from':'2026-02-01'})
+        answer=self.month(3,'b')
+        self.assertEqual(answer['delta']['2026-02']['evaluated'],['pay'])
+        self.assertEqual(read(self.d/'3/2026-01.json')['items']['a']['amt'],95)
+        self.assertEqual(read(self.d/'3/2026-02.json')['items']['b']['amt'],113)
+        self.assertEqual(read(self.d/'3/model.json')['objects']['pay']['fields']['amt'],'x.price-7')
+        for bad in ('x.price; delete from tickets','sum(x.price) over ()','exec(42)','x.price == None'):
+            patch['set']['pay.fields.amt']=bad
+            self.cmd(CLOSE,'pack','--prior','2','--file',save(self.d/'patch.json',patch),
+                     '--dest','bad',fail='formula')
+            self.assertFalse((self.d/'bad').exists())
+
+    def test_draft_then_review_changes_only_copy(self):
+        shutil.copyfile(self.db,self.d/'trusted.db')
+        with sqlite3.connect(self.db) as conn:
+            conn.execute("update tickets set team='Q' where id in ('a','d')")
+        conn.close()
+        cli=['--prior','2','--db',self.db,'--against','trusted.db']
+        job=self.cmd('a/close.py','ticket',*cli,'--dest','ticket.json')
+        self.assertEqual(job['plan'],{'updates':[['tickets','id','a','team','Q','X']]})
+        approval=dict(ticket=job['ticket'],approve=False,reviewer='财务',basis='原票')
+        restore=['a/close.py','restore',*cli,'--ticket','ticket.json','--approval','approve.json',
+                 '--dest','new.db']
+        save(self.d/'approve.json',approval)
+        self.cmd(*restore,fail='explicit review')
+        self.assertFalse((self.d/'new.db').exists())
+        save(self.d/'approve.json',dict(approval,approve=True))
+        self.cmd(*restore)
+        self.cmd(*restore,fail='new destination')
+        for file,val in ((self.db,'Q'),(self.d/'new.db','X')):
+            c=sqlite3.connect(file)
+            self.assertEqual(c.execute("select team from tickets where id in ('a','d') order by id").fetchall(),
+                             [(val,),('Q',)])
+            c.close()
+        c=sqlite3.connect(self.db)
+        with c:c.execute("update tickets set team='A' where id='d'")
+        c.close()
+        self.cmd(*restore[:-1],'other.db',fail='stale')
+
+    def test_mapping_confirmation_and_ambiguity(self):
+        shutil.copyfile(self.db,self.d/'trusted.db')
+        c=sqlite3.connect(self.db)
+        with c:
+            c.execute("alter table tickets rename column price to actual")
+            c.execute("alter table tickets add column estimate integer")
+            c.execute("update tickets set estimate=actual")
+        cli=['--prior','2','--db',self.db,'--against','trusted.db']
+        self.cmd('a/close.py','ticket',*cli,'--dest','ticket.json',fail='ambiguous')
+        with c:c.execute("update tickets set estimate=10 where id='b'")
+        c.close()
+        job=self.cmd('a/close.py','ticket',*cli,'--dest','ticket.json')
+        approval=dict(ticket=job['ticket'],approve=True,reviewer='业务',basis='字典')
+        restore=['a/close.py','restore',*cli,'--ticket','ticket.json','--approval','ok.json','--dest','new.db']
+        save(self.d/'ok.json',approval)
+        self.cmd(*restore,fail='confirm mapping')
+        save(self.d/'ok.json',dict(approval,confirm_mapping_and_exclusions=True))
+        self.cmd(*restore)
+        self.db=self.d/'new.db'
+        self.month(3)
+
     def test_two_consumers_and_incremental(self):
         focus=self.cmd('a/close.py','focus','--prior','2','net')
         self.assertEqual(list(focus['rules']),['net'])

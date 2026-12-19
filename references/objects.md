@@ -1,0 +1,36 @@
+# 语义月结
+
+本地可信 SQLite 累计快照。Python 标准库。下文 C 代指 python -X utf8 -B scripts/close.py。每次交付都是独立可运行程序，不默认发往外部。常规调度不需要模型。
+
+## 首建
+
+C pack --start 2026-01 --file model.json --dest app
+
+```json
+{"scope":"按月计件","evidence":{"a":["原件.md",2]},"params":{"fee":5},
+"objects":{
+ "recent":{"from":"events","where":"posted < end","latest":["id","posted seq"],"keep":"id flag"},
+ "fees":{"from":"adjustments","where":"day < end","by":"id","fields":{"cost":"sum(cents)"}},
+ "bill":{"title":"月内票据","from":"tickets t","where":"start <= t.day < end","join":{"recent r":"t.id == r.id","fees z":"t.id == z.id"},"keep":"id dept qty","fields":{"status":"'OK' if r.flag == 'Y' else 'WAIT'","net":"max(0,t.qty*p.fee-coalesce(z.cost,0))"},"key":"id","cite":"a"}},
+"outputs":{"month":"$month","total":{"from":"bill","value":"sum qty"},"details":{"from":"bill","by":"id","value":["dept","status","net"]},"teams":{"from":"bill","by":"dept","value":{"by":"status","fields":{"n":"count","net":"sum net"}}}},
+"views":{"finance":["month","total"],"desk":{"fields":["month","details"],"exclude":["details","status","OK"]}},"reconcile":{"quantity":["one","total"]}}
+```
+
+- evidence 引用相对路径和唯一整行的行号（从 1 起）或唯一原文。cite 可填空格分隔的证据 ID，默认引用本次新增证据。对象名不与物理表或参数重名。from 可为上游对象名。join 为左连接，值为匹配条件。用 key 验证唯一非空粒度。
+- keep 为来源表透传字段，空格分隔，* 全选。有 fields 默认仅输出计算字段，没有则默认全选。不能同层引用刚生成的字段，拆下游对象。latest 先按 where 过滤，再按分组键、排序字段从大到小取首条，给出可唯一决胜的顺序及显式 keep，不能同时 join。by 分组输出分组键及聚合字段，不能写 keep。
+- 字段公式使用 Python 风格，编译为 SQLite 表达式。日期参数 start 含、end 不含、month 为 YYYY-MM，p.参数名，别名别用 p。字符串写单引号。支持 + - * // %，比较、and/or/not、is None、in、条件表达式、sum/min/max/count/abs/coalesce/nullif、distinct(x)；total(x,组键) 求组内总和，first(组键,权重,编号) 标记权重最大且编号最小的一行。采用 SQLite 空值逻辑，整数 // 向零截断。用整数最小单位，注意溢出和零分母。缺匹配按业务明确处理。
+- 对账由外部 control.json 提供 month、绑定量和 expect 路径样例。运行 python app/close.py --db CURRENT.db --month YYYY-MM --control control.json --dest NEW，续期加 --prior LAST，仅更正月再加 --policy notice.json，effective_from 必须为生效月首日。
+
+## 更正
+
+C card --prior LAST 读 base 和索引，末尾加对象名看局部定义。C pack --prior LAST --file patch.json --dest app2
+
+```json
+{"base":"上期模型指纹","since":"2026-02","allow":["details","teams"],"evidence":{"b":["更正.md",2]},"set":{"bill.fields.net":"max(0,t.qty*p.fee-coalesce(z.cost,0)-2)","bill.title":"减免两分"}}
+```
+
+set 按 对象.属性 或 对象.fields.字段 修改或新增，null 删除，join 等整项替换。也可用 params 改参数、objects 追加对象。仅列允许改变的受影响输出，需有独立的一变一稳样例。保留此前月份。禁止混入手写 SQL。老版 nodes 任务仍按 [原路径](quick.md) 更正。
+
+## 异常
+
+python app/close.py ticket --prior LAST --against LAST.db --db BAD.db --dest ticket.json 自动生成待审批单，包含 plan、单字段验证、影响端及历史回放。先核对映射和排除项，不明确时用 diagnose。禁止代签。详见 [审批与限制](close.md)。

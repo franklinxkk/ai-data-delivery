@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.9.0
+# AI Data Delivery · 0.10.0
+
+Compile [semantic objects](references/objects.md) into queries. Amend a property and recheck the affected outputs. Generate a [reviewable ticket](references/close.md) with historical replay and restore to a new copy after approval.
 
 [Quick start](references/quick.md) · Bind a source line, fetch selected rules and edit a single SQL fragment. Compare a trusted prior snapshot and replay one field at a time in memory to locate affected objects, output paths and consumers.
 
