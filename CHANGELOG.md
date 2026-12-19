@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Add an opt-in local SQLite runner for cited multi-table definitions with real field lineage, validated grouping, checks and a portable handoff.
+- Compare corrections in a shared read transaction with revision, history, row-level control and fresh-output guards. Project the graph to capture notes for the existing workbench.
+- Add compact package impact and citation views while preserving full reader responses. Existing ZIP files stay passive and existing replay projects retain their input format.
+
 ## 0.5.2
 
 - Allow a correction to update superseded metric scope notes in the same transaction as the ruling and its counterexamples. Preview shows previous notes. Unresolved prerequisites remain protected.

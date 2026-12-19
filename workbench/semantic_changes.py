@@ -6,15 +6,23 @@ from workbench.semantic_package import (
 )
 
 
-def impact_links(index, redirects, changed, *, include_execution=True, from_snapshot=False):
-    """One shortest path back to a changed prerequisite per dependent, even in cycles."""
-    if not from_snapshot:
-        index, _ = project_dependencies(index, redirects)
+def _parents(index, redirects, include_execution):
     fields = _physical_columns(index, redirects)
     parents = defaultdict(set)
     for aid, asset in index.items():
         for ref in dependency_refs(asset, redirects, fields, include_execution):
             parents[redirects.get(ref, ref)].add(aid)
+    return parents
+
+
+def impact_links(index, redirects, changed, *, include_execution=True, from_snapshot=False):
+    """One shortest path back to a changed prerequisite per dependent, even in cycles."""
+    if not from_snapshot:
+        index, _ = project_dependencies(index, redirects)
+    return _links(_parents(index, redirects, include_execution), changed)
+
+
+def _links(parents, changed):
     via = dict.fromkeys(sorted(changed))
     queue = deque(via)
     while queue:
@@ -100,7 +108,95 @@ def _redirect_delta(before, after, selected, ids):
             if not ids or key in ids or old.get(key) in selected or new.get(key) in selected}
 
 
-def compare_packages(before, after, *, asset_ids=None, limit=50, offset=0):
+def _scope_time_key(before, after, row):
+    """Group exact text transitions only. Never collapse applicability dates or object scopes."""
+    if row["kind"] != "changed" or "redirect" in row or "in_focus" in row:
+        return None
+    fields = tuple(row["fields"])
+    if set(fields) - {"scope", "updated", "confirmed_at"}:
+        return None
+    if "scope" not in fields:
+        return (fields,)
+    pair = tuple(p.index[row["asset_id"]].get("scope") for p in (before, after))
+    return (fields, *pair) if all(isinstance(s, str) for s in pair) else None
+
+
+def _witnesses(index, bindings, parents, roots, selected):
+    """A shortest path to a different direct change, even if the starting asset changed.
+
+    Search backwards from the changes. Only two distinct causes per node are
+    needed because a starting node can invalidate at most one cause (itself).
+    """
+    via = defaultdict(dict)
+    queue = deque()
+    for seed in sorted(roots):
+        via[seed][seed] = None
+        queue.append((seed, seed))
+    while queue:
+        node, cause = queue.popleft()
+        for parent in sorted(parents[node]):
+            if len(via[parent]) < 2 and cause not in via[parent]:
+                via[parent][cause] = node
+                queue.append((parent, cause))
+    paths = {}
+    for start in selected:
+        if start not in index:
+            continue
+        causes = [cause for cause in via[start] if cause != start]
+        if not causes:
+            continue
+        # Prefer a directly cited prerequisite in declaration order, even when
+        # several equidistant choices were reduced to two BFS labels.
+        refs = (bindings.get(ref, ref) for ref in index[start].get("refs", []))
+        first = next((ref for ref in refs if ref != start and ref in roots), None)
+        if first:
+            paths[start] = [start, first]
+            continue
+        cause = causes[0]
+        path = [start]
+        while path[-1] != cause:
+            path.append(via[path[-1]][cause])
+        paths[start] = path
+    return paths
+
+
+def _compact_page(before, after, graphs, redirects, changes, offset, limit):
+    """Prioritize substantive fields, preserve every ID, and never join edges across snapshots."""
+    grouped = {}
+    for aid, row in changes.items():
+        key = _scope_time_key(before, after, row)
+        if key is not None:
+            grouped[aid] = key
+    dependent = {aid for aid, row in changes.items() if row["kind"] == "dependent"}
+    direct = changes.keys() - dependent - grouped.keys()
+    ordered = sorted(direct) + sorted(dependent) + sorted(grouped, key=lambda aid: (grouped[aid], aid))
+    selected = ordered[offset:offset + limit]
+    page, groups = [], {}
+    for aid in selected:
+        if aid not in grouped:
+            page.append(changes[aid])
+            continue
+        key = grouped[aid]
+        group = groups.setdefault(key, {"fields": list(key[0]), "asset_ids": []})
+        if len(key) > 1:
+            group.update(baseline_scope=key[1], target_scope=key[2])
+        group["asset_ids"].append(aid)
+    paths = {}
+    for side, (index, bindings, parents, via) in graphs.items():
+        # A scope rename can mask a changed rule in the original nearest-change traversal.
+        paths[side] = _witnesses(index, bindings, parents, (direct & index.keys()) | redirects.keys(), selected)
+        for aid in selected:
+            if aid not in paths[side] and aid in via:
+                paths[side][aid] = impact_path(via, aid)
+    return page, {"view": "compact", "scope_time_groups": list(groups.values()),
+                  "review_counts": {"direct": len(direct), "dependent": len(dependent),
+                                    "scope_or_timestamps_only": len(grouped)},
+                  "paths": paths, "page_asset_count": len(selected),
+                  "review_note": "范围文字变化须复核适用性。路径从本页对象指向一项变化依赖，优先追溯未合并项。"
+                                 "分页按资产计，去掉 --compact 查看原始行。"}
+
+
+def compare_packages(before, after, *, asset_ids=None, limit=50, offset=0, compact=False):
     """Compare exact IDs within one project. A missing delivery is not a deletion."""
     _page(limit, offset)
     ids = _strings([] if asset_ids is None else asset_ids, "asset_ids")
@@ -139,16 +235,19 @@ def compare_packages(before, after, *, asset_ids=None, limit=50, offset=0):
 
     # Walk both graphs. A removed link cannot be recovered from the target alone.
     # A changed redirect can affect a referring asset whose raw ID has not changed.
-    changed = set(changes)
+    changed, graphs = set(changes), {}
     for side, p, scope in (("baseline", before, left), ("target", after, right)):
         direct = changed & scope
         direct.update(redirects)
         bindings = {key: val for key, val in p.redirects.items() if key not in redirects}
-        via = impact_links({aid: p.index[aid] for aid in scope}, bindings, direct,
-                           include_execution=p.manifest["scope"].get("include_execution", False), from_snapshot=True)
-        for aid in via.keys() - direct:
+        index = {aid: p.index[aid] for aid in scope}
+        parents = _parents(index, bindings, p.manifest["scope"].get("include_execution", False))
+        via = {aid: ref for aid, ref in _links(parents, direct).items() if ref is not None}
+        if compact:
+            graphs[side] = index, bindings, parents, via
+        for aid, ref in via.items():
             row = changes.setdefault(aid, {"asset_id": aid, "name": p.index[aid]["name"], "kind": "dependent"})
-            row[side + "_via"] = via[aid]
+            row[side + "_via"] = ref
     for key, redirect in redirects.items():
         if key not in changes:
             changes[key] = {"asset_id": key, "kind": "redirect_changed", "redirect": redirect}
@@ -164,6 +263,9 @@ def compare_packages(before, after, *, asset_ids=None, limit=50, offset=0):
     page = [changes[aid] for aid in ordered[offset:offset + limit]]
     total = len(ordered)
     truncated = offset > 0 or offset + len(page) < total
+    extra = {}
+    if compact:
+        page, extra = _compact_page(before, after, graphs, redirects, changes, offset, limit)
     scope_changed = bool(scope_fields) if not ids else "include_execution" in scope_fields
     review = bool(changes or task_fields or flags or scope_changed)
     return {"status": "compared", "project_id": project, "baseline": _identity(before), "target": _identity(after),
@@ -173,6 +275,6 @@ def compare_packages(before, after, *, asset_ids=None, limit=50, offset=0):
             "changes": page, "total": total, "limit": limit, "offset": offset, "truncated": truncated,
             "next_offset": offset + limit if offset + limit < total else None,
             "comparison_complete": not truncated, "is_latest": "unknown_offline",
-            "answer_verified": False, "authorization_granted": False,
+            "answer_verified": False, "authorization_granted": False, **extra,
             "boundary": "Delivered scope only. Follow *_via and read context and sources in each package. "
                         "仅比较交付范围。单侧出现不能推断新增或删除。沿 *_via 核对两边定义、原文和适用条件。"}

@@ -1,6 +1,6 @@
-# AI Data Delivery · 0.5.2
+# AI Data Delivery · 0.6.0
 
-**把业务人员纠正的一笔错算，变成下次交接时能复算的样例。** 从表结构和访谈建立带原文的企业本体。接手 Agent 可追查角色、指标与字段，用新数据核对错计和漏计，哪怕总数完全相同。
+**把一条有依据的业务规则用于计算、影响分析和下次交接。** 对已授权的 SQLite 月报，用 [多表本体](references/flow.md) 绑定源字段与有向角色。更正时自动重算新旧规则，保护旧月份、核对正反例，并输出逐笔差异。新同事可直接带模型和通用执行器换月。需要先看效果，可在解压目录运行 `python examples/relational/demo.py`。仅需 Python 3.10+ 标准库，使用临时合成称重数据。
 
 [FDE 现场批量建模](references/capture.md) · [保存纠正、离线复算与核对旧结果](references/replay.md) · [材料修订与复核](references/m1-m2-contract.md)
 

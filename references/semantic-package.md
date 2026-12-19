@@ -34,6 +34,8 @@ python -X utf8 scripts/semantic_read.py --package "C:\交付资料\交通语义.
 
 `python -X utf8 scripts/semantic_read.py --package 本次.zip compare --baseline 首次.zip` 分别验证两份语义包。只有项目身份一致时才按稳定 ID 对照。用 `--id` 限定根对象及依赖，重复此参数可选多项。对照结果分别返回 `baseline`、`target` 和本页 `comparison_complete`，原包保持不变。[差异类型、分页与复核步骤](agent-reader.md#compare-deliveries)
 
+首次复核可在命令末尾加 `--compact`。先读单列的 `changes`，沿 `paths.baseline` 和 `paths.target` 分别追到一项变化的依赖。再看 `scope_time_groups` 中的范围原文和资产 ID，确认业务适用性。只合并同一范围文字变化及编辑时间变动，生效日期、结构化范围与证据变化仍然单列。分页按资产计，保持同一模式从头取到末页，逐页累加 `page_asset_count` 核对 `total`。单侧出现不代表全局新增或删除。回查引文时用 `sources --compact --id ID` 保留准确断言与位置，去掉 `--compact` 读取片段上下文。
+
 ## 包内文件
 
 明确选择“生成本问题的 Agent 包”时，可额外包含 `task.json`：问题、意图、所选身份、范围、日期及验收预期。文件指纹和快照／模型绑定一起核对，私人笔记和人工验收记录不包含。用 `task --detail summary` 读取，再用 `sources` 或 `--detail full` 回查；`resolve/context` 也支持摘要，默认完整。普通语义包仍不带问题。详见[问题交付](question-delivery.md#问题验收变更影响与-agent-交付)。

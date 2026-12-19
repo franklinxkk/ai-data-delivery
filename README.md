@@ -1,6 +1,6 @@
-# AI Data Delivery · 0.5.2
+# AI Data Delivery · 0.6.0
 
-**Turn a corrected row into a regression example the next agent can use.** [Capture an evidence-linked ontology](references/capture.md) from interviews and schema. [Replay a grouped distinct count](references/replay.md) on fresh local records and catch changed membership even when totals match.
+**Compute from the same rules you correct and hand off.** For authorized SQLite monthly reports, [bind rules to actual fields](references/flow.md), compare both versions, protect unaffected months, and send the model with a reusable runner. Try `python examples/relational/demo.py` with Python 3.10+ and the standard library. It uses temporary synthetic weighing data.
 
 **Build a semantic model from schemas and business evidence. When a rule changes, the next Agent can trace which conclusions to revisit offline.**
 

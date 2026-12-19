@@ -17,6 +17,19 @@ Use actual IDs from the results with `get --id ID`, `neighbors --id ID`, `contex
 ## Compare deliveries
 
 ```bash
+python -X utf8 scripts/semantic_read.py --package "current.zip" compare --baseline "previous.zip" --compact
+python -X utf8 scripts/semantic_read.py --package "current.zip" sources --compact --id ASSET_ID
+```
+
+Use compact comparison for a first review. `review_counts` partitions the original `total` into direct items, unchanged dependents and grouped changes. The last category is restricted to identical transitions of textual scope and/or edit timestamps. Check each distinct scope transition against the actual business rule. A scope-only change can require recalculation. Structured scope, effective dates, evidence, status, redirects and diagnostics remain individual changes.
+
+Read `changes` and `scope_time_groups[].asset_ids` together. The CLI defaults to 100 assets per compact page and 50 per ordinary page. Keep the same view throughout pagination. Sum `page_asset_count` across compact pages and compare with `total`. For each side, `paths` gives one directed route from a page asset to another change, preferring ungrouped prerequisites even through a changed scope. A changed asset may itself have a changed prerequisite. Check both packages separately. Direct links can form cycles. Do not splice paths across versions.
+
+Use `sources --compact` for exact assertions and locations without surrounding fragment bodies. Repeat without `--compact` to inspect the original context. In Python pass `compact=True` to `compare` or `sources`. The default output remains available for tools expecting one row per asset.
+
+优先核对单列的变化及其依赖，再看每组范围的新旧文字和适用对象。合并显示不会免除业务核对。紧凑模式的分页单位仍为资产，须合并 `changes` 和 `scope_time_groups` 的所有 ID。分别沿 `paths.baseline` 和 `paths.target` 追到一项变化依据，不跨包拼路径。读取确切引文及位置用 `sources --compact`，需要前后文时去掉该参数。
+
+```bash
 python -X utf8 scripts/semantic_read.py --package "current.zip" compare --baseline "previous.zip"
 python -X utf8 scripts/semantic_read.py --package "current.zip" compare --baseline "previous.zip" --id ROOT_ID --limit 50
 ```

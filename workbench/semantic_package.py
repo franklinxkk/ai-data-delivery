@@ -1081,6 +1081,15 @@ def _evidence_summary(value):
     return value
 
 
+def _citation_excerpt(row):
+    """Keep the actual quote, provenance, validity, diagnostics and any parse limitations."""
+    result = {k: v for k, v in row.items()
+              if k != "fragment" and (k == "assertion" or v not in (None, ""))}
+    if row.get("fragment"):
+        result["location"] = row["fragment"].get("location")
+    return result
+
+
 def _rehash_control_projection(control):
     """Keep the original digest even when a brief also has a snapshot mismatch."""
     from workbench.query_control import digest
@@ -1186,7 +1195,8 @@ class SemanticPackage:
 
     def describe(self):
         return self._result(tools=[
-            {"name": "compare", "required": ["baseline"], "optional": ["asset_ids", "limit", "offset"],
+            {"name": "compare", "required": ["baseline"], "optional": ["asset_ids", "limit", "offset", "compact"],
+             "cli": "compare --baseline OLD.zip [--id ID] [--compact]",
              "purpose": "Compare two deliveries from one project / 对照同一项目的两份交付，追到变动的依赖和依据"},
             {"name": "brief", "optional": ["limit", "offset", "expected_snapshot"], "purpose": "Question package: question, summary context, control and evidence index / 问题包：读取问题、摘要、边界与证据索引"},
             {"name": "control", "optional": ["scenario_id", "expected_snapshot"], "purpose": "读取问数控制单；无控制单拒绝执行，指纹完整不等于运行时授权"},
@@ -1199,7 +1209,7 @@ class SemanticPackage:
             {"name": "context", "required": ["asset_ids"], "optional": ["intent", "as_of", "limit", "offset"],
              "purpose": "按明确身份取得全部必需依赖、业务范围、依据、知识状态和缺口"},
             {"name": "get", "required": ["asset_id"], "optional": ["as_of"], "purpose": "取得单个资产"},
-            {"name": "sources", "required": ["asset_id"], "optional": ["limit", "offset"], "cli": "sources --id ID [--id ID] [--limit N] [--offset N]", "purpose": "回查所引来源片段"},
+            {"name": "sources", "required": ["asset_id"], "optional": ["limit", "offset", "compact"], "cli": "sources --id ID [--id ID] [--compact] [--limit N] [--offset N]", "purpose": "回查所引来源片段"},
             {"name": "neighbors", "required": ["asset_id"], "purpose": "仅显式业务关系，定义依赖请用context"},
             {"name": "path", "required": ["from_id", "to_id"], "optional": ["as_of", "max_depth"],
              "purpose": "查找两项之间的一条有方向的定义或关系路径，显示每一段的身份和依据入口"},
@@ -1208,10 +1218,10 @@ class SemanticPackage:
             capabilities=self._capabilities(),
             usage="CLI 的 resolve/context/export 可重复 --id；Python API 使用 asset_ids 列表。resolve 无 ID 时仅推荐候选；有明确 ID 时返回所需上下文。分页未取完不得宣称上下文完整。")
 
-    def compare(self, baseline, *, asset_ids=None, limit=50, offset=0):
+    def compare(self, baseline, *, asset_ids=None, limit=50, offset=0, compact=False):
         """Compare an already verified baseline to this verified snapshot."""
         from workbench.semantic_changes import compare_packages
-        return compare_packages(baseline, self, asset_ids=asset_ids, limit=limit, offset=offset)
+        return compare_packages(baseline, self, asset_ids=asset_ids, limit=limit, offset=offset, compact=compact)
 
     def verify(self):
         if getattr(self, "compact_cli", False) and len(self.actual_issues) > 100:
@@ -1363,7 +1373,7 @@ class SemanticPackage:
                          "fragment": copy.deepcopy(fragment)})
         return rows
 
-    def sources(self, asset_id, *, limit=100, offset=0):
+    def sources(self, asset_id, *, limit=100, offset=0, compact=False):
         _page(limit, offset)
         ids = [asset_id] if isinstance(asset_id, str) else asset_id
         _strings(ids, "asset_ids")
@@ -1385,6 +1395,12 @@ class SemanticPackage:
                     rows.append(row)
         page = rows[offset:offset + limit]
         coverage = [{"evidence_index": offset + i, "asset_ids": evidence_assets[_json(row)]} for i, row in enumerate(page)]
+        # Page and deduplicate the original assertions, even if their projections coincide.
+        extra = {}
+        if compact:
+            page = [_citation_excerpt(row) for row in page]
+            extra = {"view": "citations", "fragment_bodies_omitted": True,
+                     "full_context": "Repeat sources without --compact to inspect surrounding text."}
         complete = bool(rows) and not missing_evidence and all(r["status"] == "available" for r in rows)
         truncated = offset > 0 or offset + len(page) < len(rows)
         return self._result("ok" if complete and not truncated else "incomplete",
@@ -1392,7 +1408,7 @@ class SemanticPackage:
                             asset_ids=targets, missing_evidence_asset_ids=missing_evidence, evidence=page, evidence_coverage=coverage, total=len(rows), limit=limit, offset=offset,
                             next_offset=offset + limit if offset + limit < len(rows) else None,
                             truncated=truncated, complete=complete and not truncated,
-                            request_complete=complete and not truncated)
+                            request_complete=complete and not truncated, **extra)
 
     def context(self, asset_ids, *, intent="explain", as_of=None, limit=100, offset=0, detail="full"):
         """Dependency-closed task context. References are not invented business relations."""
