@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- Bind SQLite definitions, dictionary labels and typed CSV/TSV rules to executable monthly objects. Check key relationships and schema before calculation.
+- Preview an object property or changed rule rows with delta. Compile confirmed effective-dated parameter changes directly from the sheet.
+- Export an offline review page with field labels, affected reports, exclusions and an explicit decision tied to the proposal. Preserve the legacy repair/v1 verification path and existing object jobs.
+
 ## 0.10.0
 
 - Compile semantic objects, temporal selection, joins, aggregation and allocation expressions to SQLite. Amend object properties while retaining prior effective periods and evidence.

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sqlite3
 import tempfile
+import review_card
 
 from flow import require, NAME, identifier, file_hash, ledger_hash, read, write, text, encode
 
@@ -94,16 +95,34 @@ def run(args, runner):
                 for name,payload in runner.feeds(state["views"],result).items():
                     require(ledger_hash(payload)==entry["feeds"][name],f"{m}: consumer {name} differs")
                 checked.append(m)
-        ticket=runner.sign(dict(format="repair/v1",status="pending_review",source=digest,
+        body=dict(format="repair/v1",status="pending_review",source=digest,
             baseline=state["snapshot"],receipt=state["revision"],plan=plan,diagnosis=report,
-            verified_history=checked,requires_mapping_confirmation="rename" in plan))
+            verified_history=checked,requires_mapping_confirmation="rename" in plan)
+        ticket=runner.sign(dict(body,review=review_card.build(state,report,plan)))
         require(file_hash(args.db)==digest and file_hash(args.against)==state["snapshot"]
                 and runner.previous(args.prior)["revision"]==state["revision"], "inputs changed while preparing")
         if not restoring:
-            write(args.dest,ticket)
+            staged=Path(temp)/"review.json"
+            write(staged,ticket)
+            page=getattr(args,"html",None)
+            if page:
+                page.parent.mkdir(exist_ok=True,parents=True)
+                with page.open("x",encoding="utf-8") as output:
+                    try:
+                        output.write(review_card.render(ticket))
+                        output.flush()
+                        os.link(staged,args.dest)
+                    except Exception:
+                        output.close()
+                        page.unlink()
+                        raise
+            else:
+                os.link(staged,args.dest)
             return dict(ticket=ticket["revision"],status=ticket["status"],plan=plan,
                         verified_history=checked,requires_mapping_confirmation="rename" in plan)
         supplied=runner.pinned(args.ticket)
+        if "review" not in supplied:
+            ticket=runner.sign(body)  # Recompute every legacy field for a pre-0.11 approval.
         require(supplied["revision"]==ticket["revision"],"ticket stale or changed, regenerate")
         approval=read(args.approval)
         require(approval.get("ticket")==ticket["revision"] and approval.get("approve") is True

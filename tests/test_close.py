@@ -70,6 +70,61 @@ class CloseTests(unittest.TestCase):
         if fail:self.assertFalse((self.d/str(i)).exists())
         return result
 
+    def test_bound_sources_and_incremental_release(self):
+        for folder in ('1','2'):
+            shutil.rmtree(self.d/folder)
+        (self.d/'原.sql').write_text('CREATE TABLE tickets(id TEXT PRIMARY KEY,day TEXT,price INTEGER,team TEXT);','utf8')
+        fields=self.d/'标签.tsv'
+        fields.write_text('表名\t字段名\t释义\t单位\ntickets\tprice\t票价\t元\n','utf-8-sig')
+        header='规则编号,名称,类型,值,状态,生效日,说明\n'
+        (self.d/'价.csv').write_text(header+'fee,手续费,int,5,已确认,2026-01-01,逐票扣除\n','utf8')
+        self.spec.pop('nodes')
+        self.spec.pop('params')
+        self.spec.update(sources=dict(ddl='原.sql',dictionary=fields.name,rules='价.csv',headers=dict(label='释义')),
+            objects=dict(src={'from':'tickets x','where':'start <= x.day < end','key':'@pk',
+                              'keep':'id price team','fields':{'face':'x.票价'}},
+                         pay={'from':'src','keep':'id team','fields':{'amt':'face - p.fee'}}))
+        pack=[CLOSE,'pack','--start','2026-01','--file',save(self.d/'one.json',self.spec),'--dest','bound']
+        self.cmd(*pack)
+        self.month(1,'bound')
+        self.month(2,'bound')
+        self.assertEqual(read(self.d/'2/2026-02.json')['items']['b']['amt'],115)
+        with fields.open('a',encoding='utf8') as f:f.write('tickets\tday\t票价\t元\n')
+        self.cmd(*pack[:-1],'error',fail='ambiguous')
+        fields.unlink()
+        (self.d/'原.sql').unlink()
+        (self.d/'价.csv').unlink()
+        (self.d/'owner.txt').unlink()
+        query=[CLOSE,'delta','--prior','2']
+        selected=self.cmd(*query,'src.fields.face')
+        self.assertEqual(selected['selected'],{'src.fields.face':'x.票价'})
+        rate=self.d/'新.csv'
+        rate.write_text(header+'fee,手续费,int,7,待确认,2026-02-01,逐票扣除','utf8')
+        self.cmd(*query,'--file',rate,fail='reviewed')
+        rate.write_text(header+'fee,手续费,int,7,已确认,2026-02-01,逐票扣除','utf8')
+        delta=self.cmd(*query,'--file',rate)
+        self.assertEqual(delta['affected'],['items'])
+        self.assertEqual(delta['changes'],{'fee':[5,7]})
+        amend=[CLOSE,'pack','--prior','2','--file',rate,'--dest','b','--allow','items','--base']
+        self.cmd(*amend,'stale',fail='stale')
+        self.cmd(*amend,delta['base'])
+        save(self.d/'policy.json',{'effective_from':'2026-02-01'})
+        self.month(3,'b')
+        self.assertEqual(read(self.d/'3/2026-01.json')['items']['a']['amt'],95)
+        self.cmd(CLOSE,'delta','--prior','3','--file',rate,fail='stale')
+        shutil.copyfile(self.db,self.d/'trusted.db')
+        with sqlite3.connect(self.db) as conn:
+            conn.execute("UPDATE tickets SET price=1 WHERE id='a'")
+        conn.close()
+        incident=['--prior','3','--db',self.db,'--against','trusted.db']
+        t=self.cmd('b/close.py','ticket',*incident,'--dest','t.json','--html','t.html')
+        self.assertIn('票价',(self.d/'t.html').read_text('utf8'))
+        approve=dict(ticket=t['ticket'],approve=True,reviewer='Li',basis='回查票面记录')
+        self.cmd('b/close.py','restore',*incident,'--ticket','t.json','--approval',
+                 save(self.d/'approval.json',approve),'--dest','corrected.db')
+        self.db=self.d/'corrected.db'
+        self.month(4,'b')
+
     def test_diagnose_direct_and_irrelevant(self):
         shutil.copyfile(self.db, self.d/'trusted.db')
         with sqlite3.connect(self.db) as conn:

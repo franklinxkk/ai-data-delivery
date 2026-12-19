@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.10.0
+# AI Data Delivery · 0.11.0
+
+[Monthly delivery](references/objects.md) now binds DDL, field labels and reviewed rule rows. Preview selected definitions, pack a change sheet directly, and give the owner a local approval page with old and proposed values, exclusions and downstream effects.
 
 Compile [semantic objects](references/objects.md) into queries. Amend a property and recheck the affected outputs. Generate a [reviewable ticket](references/close.md) with historical replay and restore to a new copy after approval.
 

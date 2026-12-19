@@ -15,6 +15,12 @@ sys.dont_write_bytecode = True
 import flow as f
 import concepts
 import tickets
+import business
+import review_card
+import ingest_ddl
+import csv
+
+SUPPORT = (concepts,tickets,business,review_card,ingest_ddl)
 from flow import require, read, write, ledger_hash, fingerprint, file_hash, encode
 
 ROOT = Path(__file__).resolve().parent
@@ -119,10 +125,17 @@ def card(model, ids):
 
 
 def pack(args):
-    task = read(args.file)
     old = f.load_model(args.prior / "model.json") if args.prior else None
+    if args.file.suffix.lower() in (".csv",".tsv"):
+        require(old and args.allow and args.base,"rule change needs --prior --base REV --allow OUTPUTS")
+        task = dict(rule_file=args.file.name,base=args.base,allow=args.allow)
+    else:
+        require(not getattr(args,"base",None) and not getattr(args,"allow",None),"use base and allow in JSON")
+        task = read(args.file)
+    meta = business.bind(task,args.file.parent,old,args.start)
     semantic = "objects" in task or "set" in task or (old and "objects" in old)
-    objects = concepts.compile_objects(task, old) if semantic else None
+    require(not meta or semantic, "sources require semantic objects")
+    objects = concepts.compile_objects(task, old, meta) if semantic else None
     compile_task(task, args.file.parent, old)
     if old:
         state = previous(args.prior)
@@ -148,20 +161,24 @@ def pack(args):
     validate_views(views, spec)
     sources = f.evidence(spec, args.file.parent, old)
     extensions = {}
+    if meta:
+        for rule in meta["rules"].values():
+            require(sources[rule["citation"]]["sha256"]==rule["source"],"rule source changed during build")
+        extensions["business"]=meta
     if objects:
         for name, obj in objects.items():
             obj["cite"] = spec["nodes"][name]["cite"]
-            require(concepts.render(obj)["sql"] == spec["nodes"][name]["sql"],
+            require(concepts.render(business.resolve(obj,meta))["sql"] == spec["nodes"][name]["sql"],
                     f"{name}: object and SQL disagree")
         extensions["objects"] = objects
     job = sign(dict(format=FORMAT, spec=spec, views=views, sources=sources, parent=parent, start=start,
                     since=since, allow=allow, runner=file_hash(__file__), engine=file_hash(f.__file__),
-                    support={m.__name__:file_hash(m.__file__) for m in (concepts,tickets)}, **extensions))
+                    support={m.__name__:file_hash(m.__file__) for m in SUPPORT}, **extensions))
     def publish(stage):
         write(stage / "job.json", job)
         shutil.copyfile(__file__, stage / "close.py")
         shutil.copyfile(f.__file__, stage / "flow.py")
-        for module in (concepts,tickets):
+        for module in SUPPORT:
             shutil.copyfile(module.__file__, stage / (module.__name__+".py"))
         return {"release": job["revision"], "since": since, "consumers": list(views)}
     return atomic_dir(args.dest, publish)
@@ -424,6 +441,8 @@ def evaluate(args, job, prior, control, policy, db):
                                      "Run close.py diagnose --prior LAST --db CURRENT.db --against LAST.db")
     else:
         require(job["parent"] is None and job["start"] == month, "missing prior delivery for this month")
+    if "business" in job:
+        business.check_schema(job["business"],db)
     if change:
         require(job["parent"] == prior["revision"], "stale patch, use latest state")
         require(job["since"] in [*periods, month], "effective month outside retained history")
@@ -436,6 +455,8 @@ def evaluate(args, job, prior, control, policy, db):
                       parent=prior["active"] if prior else None) if change or not prior else active)
     if (change or not prior) and "objects" in job:
         candidate["objects"] = job["objects"]
+        if "business" in job:
+            candidate["business"]=job["business"]
     reports, work, changes, compare_old, predicates = {}, {}, {}, {}, []
     for m in [*periods, month]:
         old = versions[periods[m]["version"]] if m in periods else active
@@ -484,7 +505,7 @@ def check_runtime():
     job = pinned(ROOT / "job.json")
     require(job["format"] == FORMAT and job["runner"] == file_hash(__file__) and job["engine"] == file_hash(f.__file__),
             "runtime changed, reopen reviewed package")
-    require(job["support"] == {m.__name__:file_hash(m.__file__) for m in (concepts,tickets)},
+    require(job["support"] == {m.__name__:file_hash(m.__file__) for m in SUPPORT},
             "support module changed, reopen reviewed package")
     return job
 
@@ -535,19 +556,23 @@ def close(args):
 def main():
     argv = sys.argv[1:]
     pack_mode = argv[:1] == ["pack"]
-    focus = argv[:1] in (["focus"], ["card"])
+    focus = argv[:1] in (["focus"], ["card"], ["delta"])
     ticket = argv[:1] in (["ticket"], ["restore"])
     diagnosis = argv[:1] == ["diagnose"] or ticket
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("--prior", type=Path, required=focus or diagnosis)
     if focus:
         p.add_argument("ids", nargs="*")
+        if argv[0]=="delta":
+            p.add_argument("--file",type=Path)
     elif diagnosis:
         p.add_argument("--db", type=Path, required=True)
         p.add_argument("--against", type=Path, required=True)
         p.add_argument("--limit", type=int, default=24)
         if ticket:
             p.add_argument("--dest", type=Path, required=True)
+            if argv[0] == "ticket":
+                p.add_argument("--html",type=Path)
             if argv[0] == "restore":
                 p.add_argument("--ticket", type=Path, required=True)
                 p.add_argument("--approval", type=Path, required=True)
@@ -555,6 +580,8 @@ def main():
         p.add_argument("--dest", type=Path, required=True)
         if pack_mode:
             p.add_argument("--start")
+            p.add_argument("--base")
+            p.add_argument("--allow",nargs="+")
             p.add_argument("--file", type=Path, required=True)
         else:
             p.add_argument("--db", type=Path, required=True)
@@ -570,18 +597,22 @@ def main():
         elif diagnosis:
             answer = diagnose(args)
         elif focus:
-            state = previous(args.prior)
-            model = state["versions"][state["active"]]
-            if argv[0] == "card":
-                answer = card(model, args.ids)
+            if argv[0]=="delta":
+                # Preview from the pinned model alone. Pack still re-checks the complete receipt.
+                answer=business.delta(f.load_model(args.prior/"model.json"),args.ids,args.file)
             else:
-                answer = f.brief(model, args.ids)
-                answer["months"] = sorted(state["periods"])
+                state = previous(args.prior)
+                model = state["versions"][state["active"]]
+                if argv[0] == "card":
+                    answer = card(model, args.ids)
+                else:
+                    answer = f.brief(model, args.ids)
+                    answer["months"] = sorted(state["periods"])
         else:
             answer = pack(args) if pack_mode else close(args)
         print(encode(answer))
         return 0
-    except (ValueError, OSError, KeyError, TypeError, AttributeError, sqlite3.Error, OverflowError, IndexError) as e:
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, sqlite3.Error, OverflowError, IndexError, csv.Error) as e:
         print(encode({"error":str(e)[:400]}),file=sys.stderr)
         return 2
 

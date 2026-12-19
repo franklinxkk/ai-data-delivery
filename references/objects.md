@@ -21,9 +21,25 @@ C pack --start 2026-01 --file model.json --dest app
 - 字段公式使用 Python 风格，编译为 SQLite 表达式。日期参数 start 含、end 不含、month 为 YYYY-MM，p.参数名，别名别用 p。字符串写单引号。支持 + - * // %，比较、and/or/not、is None、in、条件表达式、sum/min/max/count/abs/coalesce/nullif、distinct(x)；total(x,组键) 求组内总和，first(组键,权重,编号) 标记权重最大且编号最小的一行。采用 SQLite 空值逻辑，整数 // 向零截断。用整数最小单位，注意溢出和零分母。缺匹配按业务明确处理。
 - 对账由外部 control.json 提供 month、绑定量和 expect 路径样例。运行 python app/close.py --db CURRENT.db --month YYYY-MM --control control.json --dest NEW，续期加 --prior LAST，仅更正月再加 --policy notice.json，effective_from 必须为生效月首日。
 
+### 企业已有资料
+
+在上述 JSON 加入 "sources":{"ddl":"结构.sql","dictionary":"字典.csv","rules":"规则.csv"}，路径相对 JSON。删除与规则编号重名的 params 项，在公式中用 p.规则编号。原件只解析、留指纹，规则行自动成为证据。业务说明仍用 evidence 引用。只消费已确认的参数，文字条件和例外由建模者写入对象并用独立样例检查。
+
+- SQLite CREATE TABLE 的主键可用 "key":"@pk"（必须投影同名键），仅一个明确指向父表主键的外键可用 "join":{"machines m":"@fk t"} 代替等式。非外键关联写明条件。执行时核对表列类型、主外键，不执行 DDL。
+- UTF-8 CSV 或 TSV，表头为 表名,字段名,中文名,单位 和 规则编号,名称,类型,值,状态,生效日,说明。也认 table,column,label,unit 和 id,name,type,value,status,effective,note。sources 内可用 "headers":{"label":"业务释义"} 等改列名。允许附加列。每条占一行。物理表别名可写 t.中文名（合法标识符，表内唯一），字典还为工单提供标签和单位。规则编号为英文标识符，类型 int 或 text，状态 已确认 或 approved，生效日 YYYY-MM-01。每个参数一条且必须被使用。初版在起始月已生效。
+
 ## 更正
 
-C card --prior LAST 读 base 和索引，末尾加对象名看局部定义。C pack --prior LAST --file patch.json --dest app2
+C delta --prior LAST 只给 base 和对象字段索引，加 bill.join bill.fields.net 只看选定定义和可能受影响的对象、输出。仅参数更正直接用已确认的增量表（同一生效月，只保留变动行），无需读取原表或写补丁。
+
+    C delta --prior LAST --file 调价.csv
+    C pack --prior LAST --file 调价.csv --base 上一步的base --allow details teams --dest app2
+
+delta 只校验 model.json 指纹，展示对象级潜在影响。pack 重查完整交付与证据，运行时再按原版本重算、回归、按实际变化分发。结构变化用下列补丁。
+
+## 结构补丁
+
+C pack --prior LAST --file patch.json --dest app2
 
 ```json
 {"base":"上期模型指纹","since":"2026-02","allow":["details","teams"],"evidence":{"b":["更正.md",2]},"set":{"bill.fields.net":"max(0,t.qty*p.fee-coalesce(z.cost,0)-2)","bill.title":"减免两分"}}
@@ -33,4 +49,4 @@ set 按 对象.属性 或 对象.fields.字段 修改或新增，null 删除，j
 
 ## 异常
 
-python app/close.py ticket --prior LAST --against LAST.db --db BAD.db --dest ticket.json 自动生成待审批单，包含 plan、单字段验证、影响端及历史回放。先核对映射和排除项，不明确时用 diagnose。禁止代签。详见 [审批与限制](close.md)。
+python app/close.py ticket --prior LAST --against LAST.db --db BAD.db --dest ticket.json --html 审核.html 自动生成待审批单和离线审核页，包含 plan、单字段验证、影响端及历史回放。先核对映射和排除项，不明确时用 diagnose。业务人员在页面核对拟改值、范围与排除项，填写姓名和依据后导出决定。仅批准可用 python app/close.py restore --prior LAST --against LAST.db --db BAD.db --ticket ticket.json --approval 决定.json --dest NEW.db 生成副本，再做当期月结。禁止代签。详见 [审批与限制](close.md)。

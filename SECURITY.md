@@ -20,3 +20,5 @@ The [ClawHub audit](https://clawhub.ai/franklinxkk/skills/ai-data-delivery/secur
 Only run a reviewed close job against an authorized frozen SQLite file in a trusted local directory. The job contains executable queries, quotes, full historical results and per-consumer exports. Keep the full delivery private. Access control and transport belong to the host. Fingerprints detect inconsistencies, not source identity.
 
 Repair tickets contain row data. Restrict them like the source. Authenticate approvals outside the runner. Use trusted, frozen standalone SQLite files without WAL, review in isolation and restore only to a new file.
+
+Review pages and exported decisions contain sensitive business evidence. Handle them locally like the original data. A matching digest checks content, not identity or authorization. Verify reviewer authority through the enterprise approval channel. Only use authorized source paths.

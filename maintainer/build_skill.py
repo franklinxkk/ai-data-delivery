@@ -15,7 +15,7 @@ RUNTIME = FILES | {
     "examples/relational/demo.py", "examples/semantic-workbench/transport.sql", "examples/semantic-workbench/transport-v1.txt",
     *("scripts/" + f + ".py" for f in (
         "_contract", "ingest_ddl", "knowledge", "start", "semantic_read", "smoke", "neo4j_export", "ontology_export",
-        "capture", "replay", "flow", "close", "concepts", "tickets")),
+        "capture", "replay", "flow", "close", "concepts", "tickets", "business", "review_card")),
     *("workbench/" + f + ".py" for f in (
         "__init__", "store", "serve", "knowledge", "knowledge_parsers", "semantic_package", "semantic_changes", "db_metadata", "replay", "citation",
         "metadata_service", "authoring_inspect", "ddl_integrity", "relation_hints", "material_task", "graph_image", "graph_view", "query_control", "scenario_contract", "ogs_export", "neo4j_export")),

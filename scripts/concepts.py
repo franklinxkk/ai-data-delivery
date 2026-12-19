@@ -1,5 +1,6 @@
 """Declarative monthly objects -> validated relational nodes, without evaluating Python."""
 import ast
+import business
 import copy
 import re
 
@@ -144,7 +145,7 @@ def check_aggregate(node):
         check_aggregate(child)
 
 
-def compile_objects(task, old):
+def compile_objects(task, old, meta=None):
     """A patch never supplies generated SQL. Rebuild the changed objects from their definitions."""
     require(not set(task) & {"nodes","edits","checks"}, "use objects and set for semantic jobs")
     if old:
@@ -188,7 +189,7 @@ def compile_objects(task, old):
     for name,obj in objects.items():
         if name in changed:
             try:
-                task["nodes"][name]=render(obj)
+                task["nodes"][name]=render(business.resolve(obj,meta))
                 if old and name not in added and "key" not in task["nodes"][name]:
                     task["nodes"][name]["key"]=[]
             except (AttributeError, TypeError, ValueError, SyntaxError, KeyError) as exc:
