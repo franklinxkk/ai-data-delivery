@@ -162,6 +162,24 @@ class FlowTests(unittest.TestCase):
         self.invoke(*run_args, reject="error")
         self.assertEqual(load(target), expected)
 
+    def test_scope_change_is_atomic_and_travels_with_execution(self):
+        patch = self.patch()
+        patch["scope"] = " "
+        self.correct(patch, "--confirm", reject="missing scope")
+        self.assertFalse(self.v2.exists())
+        original = self.invoke(self.v1/"run.py", "info")["scope"]
+        patch["scope"] = "按三月旧口径、四月新口径"
+        audit = self.correct(patch, "--confirm")
+        self.assertEqual(audit["impact"]["context_changes"]["scope"],
+                         {"before": original, "after": patch["scope"]})
+        self.assertEqual(audit["impact"]["affected_outputs"], ["billed"])
+        for call in (("info",), ("trace","/billed")):
+            self.assertEqual(self.invoke(self.v2/"run.py", *call)["scope"], patch["scope"])
+        self.assertEqual(self.invoke(self.v1/"run.py", "info")["scope"], original)
+        self.assertEqual((self.v2/"run.py").read_bytes(), FLOW.read_bytes())
+        self.invoke(self.v2/"run.py", "notes", "--out", self.base/"scope.json")
+        self.assertEqual(load(self.base/"scope.json")["scope"], patch["scope"])
+
     def test_successful_notes_capture(self):
         self.spec["metrics"] = {
             "billed": {"unit": "房晚", "grain": "每楼栋每月", "inclusions": "当月入住",

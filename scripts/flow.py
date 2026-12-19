@@ -422,7 +422,11 @@ def impact(before, after):
         for target in sorted(reverse[k] - paths.keys()):
             paths[target] = paths[k] + [target]
             queue.append(target)
-    return {"direct": direct, "paths": paths, "affected_outputs": sorted(k[1:] for k in paths if k.startswith("/"))}
+    # Keep reviewed scope separate from changes to individual expressions.
+    context = {k: {"before": before["spec"].get(k), "after": after["spec"].get(k)}
+               for k in ("scope", "limits") if before["spec"].get(k) != after["spec"].get(k)}
+    return {"direct": direct, "paths": paths, "affected_outputs": sorted(k[1:] for k in paths if k.startswith("/")),
+            "context_changes": context}
 
 
 def delta(a, b, path=()):
@@ -565,7 +569,7 @@ def bind(spec, path, months, old, checks):
 
 
 def amend(old, patch):
-    shape(patch, "base evidence nodes roles checks outputs params limits tests metrics", "base tests evidence", "correction")
+    shape(patch, "base evidence nodes roles checks outputs params limits tests metrics scope", "base tests evidence", "correction")
     require(patch["base"] == old["revision"], "stale correction, check current revision")
     spec = copy.deepcopy(old["spec"])
     added = patch["evidence"]
@@ -592,8 +596,9 @@ def amend(old, patch):
                 if k in spec[group]:
                     item = spec[group][k]
                     item["cite"] = list(dict.fromkeys([*item["cite"], *added]))
-    if "limits" in patch:
-        spec["limits"] = patch["limits"]
+    for field in ("limits", "scope"):
+        if field in patch:
+            spec[field] = patch[field]
     require(set(added) <= {k for key in ("nodes", "roles", "checks") for v in spec[key].values() for k in v["cite"]},
             "cite correction evidence from an amended rule or role")
     return spec

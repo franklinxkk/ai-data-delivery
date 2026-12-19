@@ -1,4 +1,4 @@
-# AI Data Delivery · 0.6.0
+# AI Data Delivery · 0.6.1
 
 **Compute from the same rules you correct and hand off.** For authorized SQLite monthly reports, [bind rules to actual fields](references/flow.md), compare both versions, protect unaffected months, and send the model with a reusable runner. Try `python examples/relational/demo.py` with Python 3.10+ and the standard library. It uses temporary synthetic weighing data.
 

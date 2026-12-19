@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- Allow scope and limits to travel with a verified rule correction. Return old and new context separately from downstream expressions, including on preview.
+
 ## 0.6.0
 
 - Add an opt-in local SQLite runner for cited multi-table definitions with real field lineage, validated grouping, checks and a portable handoff.

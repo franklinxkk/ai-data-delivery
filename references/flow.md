@@ -42,7 +42,7 @@ python v2/run.py --db later.db --month 2026-03 --out new.json
 
 ## 纠正一次，保护历史
 
-只填变更，base 取 info 的 revision。下例沿用上方称重模型。实际期望必须由原文、业务方或独立手算得到。
+只填变更，base 取 info 的 revision。需要同步修改适用范围时，在同一补丁中给出完整 scope 和必要的 limits，旧范围与新范围单独列在 impact.context_changes。范围文字不改变实际计算，生效条件仍应落在规则中。下例沿用上方称重模型。实际期望必须由原文、业务方或独立手算得到。
 
 ```json
 {"base":"原修订指纹","evidence":{"b":["updated.txt","二月起包装改为 7 克。"]},
