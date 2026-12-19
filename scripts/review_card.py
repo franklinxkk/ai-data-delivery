@@ -75,29 +75,35 @@ def _list(items):
 
 
 def _actions(ticket):
+    """Only plan defines the proposed writes. Diagnostics describe the comparison."""
     plan = ticket.get("plan", {})
     fields = ticket.get("review", {}).get("fields", {})
 
-    def field(table, key):
+    def field(table, key, numeric=False):
         raw = f"{table}.{key}"
         entry = fields.get(raw, {})
-        unit = entry.get("unit")
+        unit = entry.get("unit") or ("单位未注明" if numeric else "")
         return ((str(entry["label"]) + " " if entry.get("label") else "") +
                 raw + (f"（{unit}）" if unit else ""))
 
     for table, mapping in plan.get("rename", {}).items():
         for old, new in mapping.items():
-            yield "改名", f"{field(table, old)} → {field(table, new)}"
+            yield "action", "改名", f"{field(table, old)} → {field(table, new)}"
     for table, excluded in plan.get("drop", {}).items():
         for col in excluded:
-            yield "移除整列", field(table, col) + "（涉及副本全部行，包括新增记录）"
+            yield "action", "移除整列", field(table, col)
+    groups = {}
     for row in plan.get("updates", []):
         if not isinstance(row, list) or len(row) != 6:
-            yield "资料不全", _value(row)
+            yield "error", "资料不全", _value(row)
             continue
         table, key, pk, name, observed, prior = row
-        yield "还原", (f"{field(table, key)}={_value(pk)} · {field(table, name)}  "
-                     f"{_value(observed)} → {_value(prior)}")
+        groups.setdefault((table, key, name), []).append((pk, observed, prior))
+    for (table, key, name), rows in groups.items():
+        numeric = any(type(v) in (int, float) for _, a, b in rows for v in (a, b))
+        yield "columns", field(table, key), f"{field(table, name, numeric)} · 来件值 → 拟改值"
+        for pk, observed, prior in rows:
+            yield "action", _value(pk), f"{_value(observed)} → {_value(prior)}"
 
 
 def _mapping(ticket):
@@ -105,8 +111,49 @@ def _mapping(ticket):
     return bool(ticket.get("requires_mapping_confirmation") or plan.get("rename") or plan.get("drop"))
 
 
+def _exclusions(ticket):
+    return any(ticket.get("plan", {}).get("drop", {}).values())
+
+
+def _recipients(names, fields):
+    return _list(f"{name}（{_list(fields[name])}）" if fields.get(name) else name for name in names)
+
+
+def _summary(ticket):
+    """The same decision surface for offline HTML and anonymous text review."""
+    mapping = _mapping(ticket)
+    drops = _exclusions(ticket)
+    title = ("字段映射与排除" if drops else "字段映射") if mapping else "历史数据还原"
+    yield "title", title, "仅改新副本 · 未提交"
+    yield from _actions(ticket)
+    if mapping:
+        feeds = ticket.get("review", {}).get("feeds", {})
+        possible = "可能涉及 " + _recipients(feeds, feeds) if feeds else "未提供下游清单"
+        yield "impact", possible + "。改名前无法确认实际影响。"
+        permission = "改名及整列移除" if drops else "改名"
+        yield "warn", (f"涉及全部行（含新增记录）。请按业务凭据核对字段含义、单位、适用范围和{permission}授权。"
+                       "历史值相同不能证明业务等价。未核实先退回。")
+        return
+    # Only the monthly comparison accounts for filters and joint effects.
+    # Old tickets have consumers but no field-level comparison.
+    history = ticket.get("diagnosis", {}).get("history", {})
+    for month, item in sorted(history.items()):
+        names = item.get("consumers")
+        affected = _recipients(names, item.get("feed_fields", {})) if names is not None else "未提供"
+        yield "impact", f"{month} · 受影响下游 {affected}"
+    yield "warn", "其余来件值保留。请凭原始单据逐项核对。若来件是已授权的更正，或依据不足，请先退回。"
+
+
+def plain(ticket):
+    """Main review only. No fingerprint, validity hint, approval choice or trace."""
+    return "\n".join(" ".join(cells) for _, *cells in _summary(ticket))
+
+
 def _facts(ticket):
     report = ticket.get("diagnosis", {})
+    scope = ticket.get("review", {}).get("scope")
+    if scope:
+        yield "工单范围 · " + str(scope)
     if _mapping(ticket):
         for issue in report.get("schema", []):
             for match in issue.get("compare", []):
@@ -117,20 +164,15 @@ def _facts(ticket):
                 if case:
                     yield (f"样例 {_value(case.get('key'))} · 原值 {_value(case.get('prior'))}"
                            f" · 来件 {_value(case.get('now'))}")
-        feeds = ticket.get("review", {}).get("feeds", {})
-        yield "可能涉及 " + (_list(feeds) if feeds else "未提供下游清单") + "（改名前无法核实实际差异）"
-        yield "请核对列的含义、单位、适用范围及移除授权。历史值相同不能证明业务等价。"
     for m, item in report.get("history", {}).items():
-        yield f"{m} 来件与已发布结果相差 {item.get('differences', '?')} 处 · 受影响下游 {_list(item.get('consumers', []))}"
-        for ex in item.get("examples", [])[:1]:
+        yield f"{m} 来件与已发布结果相差 {item.get('differences', '?')} 处"
+        for ex in item.get("examples", []):
             yield (f"例 {'/'.join(map(str, ex.get('path', [])))} · 已发布 {_value(ex.get('before'))}"
                    f" · 来件 {_value(ex.get('after'))}")
-    if not _mapping(ticket):
-        yield "请核对原始业务凭据，确认来件改动并非已授权的历史更正。"
     left = [f"{p.get('table')} {_value(p.get('key'))}.{p.get('field')}"
             for p in report.get("probes", []) if not p.get("effects")]
     if left:
-        yield "单项试还原未见影响，保留来件值 · " + _list(left)
+        yield "单项试还原未消除历史差异，保留来件值 · " + _list(left)
     new = [f"{k} {v['new']} 条" for k, v in report.get("unmatched_keys", {}).items() if v.get("new")]
     if new:
         yield "新增主键未参与历史比对 · " + _list(new)
@@ -140,20 +182,12 @@ def _facts(ticket):
             if route:
                 paths.setdefault(tuple(route[:-1]), {})[route[-1]] = None
     for steps, targets in paths.items():
-        yield "排查路径 " + " → ".join([*map(str, steps), _list(targets)])
+        yield "静态排查路径 " + " → ".join([*map(str, steps), _list(targets)])
     months = ticket.get("verified_history", [])
     if months:
         yield f"临时副本已回放 {_list(months)}，各月结果与下游输出均与已发布记录一致。"
     else:
         yield "缺少历史回放凭据。"
-
-
-def plain(ticket):
-    """Compact business reading for reviewers. Deliberately omits the full trace and hashes."""
-    heading = ticket.get("review", {}).get("scope") or "业务数据修复"
-    return "\n".join([str(heading), "仅拟修复新副本 · 来件值 → 建议值 · 未提交",
-                      *(kind + " " + text for kind, text in _actions(ticket)), *_facts(ticket),
-                      "审核后仍需生成副本并执行当期核对。"])
 
 
 def _valid(ticket):
@@ -169,7 +203,7 @@ def _valid(ticket):
             and ((set(plan) == {"updates"} and plan["updates"] and diag.get("probes") and diag.get("history"))
                  or (set(plan) <= {"rename", "drop"} and plan.get("rename") and diag.get("schema")
                      and ticket.get("requires_mapping_confirmation") is True))
-            and all(kind != "资料不全" for kind, _ in _actions(ticket))):
+            and all(kind != "error" for kind, *_ in _actions(ticket))):
         return False
     return fingerprint(payload) == ticket.get("revision")
 
@@ -206,14 +240,18 @@ form.addEventListener('submit',event=>{
 _STYLE = """
 *{box-sizing:border-box}
 body{margin:0;background:#f0f4f5;color:#172c3d;font:16px/1.65 system-ui,'Microsoft YaHei',sans-serif}
-main{max-width:1030px;margin:auto;padding:24px;overflow-wrap:anywhere}
-header{border-top:5px solid #157768;padding:18px 0}
-h1{font-size:1.55rem;line-height:1.35;margin:8px 0}h2{font-size:1.06rem;margin:0 0 12px}
-small,code{color:#485e6a}strong{color:#086453}
+main{max-width:960px;margin:auto;padding:24px;overflow-wrap:anywhere}
+h1{font-size:1.45rem;line-height:1.35;margin:0 0 16px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+h1 small{font-size:.92rem;font-weight:500}h2{font-size:1.06rem;margin:0 0 12px}
+small,code{color:#485e6a}
 section,details,form{padding:20px;background:white;border-radius:10px;border:1px solid #cedbdd;margin:0 0 14px}
-article{display:grid;grid-template-columns:6em 1fr;gap:8px;padding:8px 0;border-top:1px solid #e3eaec}
-article span{white-space:pre-wrap;unicode-bidi:plaintext}
-b{color:#9d3909}.warn{padding:10px 14px;background:#fff1de;border-left:4px solid #c25b1e}
+section{border-top:5px solid #157768}
+table{width:100%;table-layout:fixed;border-collapse:collapse;margin:12px 0;font-variant-numeric:tabular-nums}
+th,td{padding:9px 12px;text-align:left;vertical-align:top;border-bottom:1px solid #dce5e7;white-space:pre-wrap;unicode-bidi:plaintext}
+th:first-child{width:36%}th[scope=col]{font-size:.92rem;background:#eaf2f2}
+td{font-size:1.06rem;font-weight:600;color:#086453}
+.impact{font-weight:600}.warn{margin:14px 0 0;padding:10px 14px;background:#fff1de;border-left:4px solid #c25b1e}
+details{padding:12px 20px}
 p{margin:6px 0}summary,label,button{cursor:pointer}summary{font-weight:bold}
 pre{white-space:pre-wrap;font-size:.875rem;max-height:55vh;overflow:auto;background:#f2f6f6;padding:12px}
 input,button,textarea{font:inherit;accent-color:#086453}
@@ -221,20 +259,21 @@ input[type=text],textarea{display:block;width:100%;padding:8px;border:1px solid 
 input[type=radio],input[type=checkbox]{width:1.1em;height:1.1em;vertical-align:middle}
 button{border:none;border-radius:6px;padding:10px 16px;background:#086453;color:white;margin:10px 0}
 button:disabled{background:#dfe7ea;color:#475563;cursor:not-allowed}
-@media(max-width:600px){main,section,details,form{padding:12px}article{grid-template-columns:1fr;gap:0}}
-@media print{form{display:none}body{background:white}article{break-inside:avoid}}
+@media(max-width:600px){main,section,details,form{padding:12px}th,td{padding:8px 5px}h1{flex-direction:column;align-items:start}}
+@media print{form{display:none}body{background:white}tr{break-inside:avoid}}
 """
 
 
-def _form(mapping):
+def _form(mapping, exclusions):
     hidden = "" if mapping else " hidden"
+    permission = "改名及整列移除" if exclusions else "改名"
     return f"""
 <form id="form" autocomplete="off">
 <h2>审核决定</h2>
 <label><input id="yes" type="radio" name="choice" required> 通过本单全部动作</label>
 　<label><input id="no" type="radio" name="choice"> 退回复核</label>
 <p{hidden}><label><input id="mapping" type="checkbox" disabled{hidden}>
-我已按业务凭据核准改名映射及所有排除列，允许在副本中执行。</label></p>
+我已按业务凭据核准上述{permission}，允许在新副本中执行。</label></p>
 <label>审核人<input type="text" id="reviewer" placeholder="填写姓名或工号" required></label>
 <label>审核依据或退回原因<textarea id="basis" rows="2" required
  placeholder="填写工单编号、原始凭据引用及判断理由。请勿填写密码或密钥。"></textarea></label>
@@ -261,6 +300,29 @@ def _trace(ticket):
             yield f"{period} · {name} · {definition}"
 
 
+def _decision_html(ticket):
+    yield '<section id="changes">'
+    in_table = False
+    for kind, *cells in _summary(ticket):
+        if in_table and kind not in ("action", "error"):
+            yield "</table>"
+            in_table = False
+        values = list(map(escape, cells))
+        if kind == "title":
+            yield f"<h1>{values[0]} <small>{values[1]}</small></h1>"
+        elif kind in ("columns", "action", "error"):
+            if not in_table:
+                yield "<table>"
+                in_table = True
+            if kind == "columns":
+                yield f'<tr><th scope="col">{values[0]}</th> <th scope="col">{values[1]}</th></tr>'
+            else:
+                yield f'<tr><th scope="row">{values[0]}</th> <td>{values[1]}</td></tr>'
+        else:
+            yield f'<p class="{kind}">{values[0]}</p>'
+    yield "</section>"
+
+
 def render(ticket):
     """Self-contained HTML. All dynamic data is text, never executable content."""
     try:
@@ -276,22 +338,14 @@ def _render(ticket):
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none';
 form-action 'none'; style-src 'unsafe-inline'; script-src 'sha256-{seal}'">
-<title>数据修复审核单</title><style>{_STYLE}</style></head><body><main>
-<header><strong>数据修复审核单　/　仅新副本</strong>
-<h1>{escape(str(ticket.get('review', {}).get('scope') or '业务数据修复'))}</h1>
-原始来件与已发布记录保持不变。尚未提交修复。</header>"""]
+<title>数据修复审核单</title><style>{_STYLE}</style></head><body><main>"""]
     valid = _valid(ticket)
     if not valid:
         html.append('<p class="warn">仅供查阅。工单不完整、状态不符或内容已变更，请重新生成待审核原单。</p>')
-    html.append("<section><h2>拟执行的动作　<small>来件值 → 建议值</small></h2>")
-    if _mapping(ticket):
-        html.append('<p class="warn">整列操作将影响副本内所有记录。需另行确认字段映射与排除项。</p>')
-    for kind, action in _actions(ticket):
-        html.append(f"<article><b>{escape(kind)}</b><span>{escape(action)}</span></article>")
-    html.append("</section><section><h2>影响与核对依据</h2>")
-    for fact in _facts(ticket):
-        html.append(f"<p>{escape(fact)}</p>")
-    html.append("</section>")
+    html.append("\n".join(_decision_html(ticket)))
+    html.append("<details><summary>核对范围、比对样例与历史回放</summary>")
+    html.extend("<p>" + escape(fact) + "</p>" for fact in _facts(ticket))
+    html.append("</details>")
     trace = list(_trace(ticket))
     if trace:
         html.append("<details><summary>查看业务对象与计算证据</summary>")
@@ -299,8 +353,8 @@ form-action 'none'; style-src 'unsafe-inline'; script-src 'sha256-{seal}'">
         html.append("</details>")
     raw = escape(json.dumps(ticket, ensure_ascii=False, indent=2))
     html.append(f"""<details><summary>原始工单、输入指纹与完整链路</summary>
-<p>原始差异样例中 before 为已发布值，after 为来件值。</p><pre>{raw}</pre></details>
-<p><small>绑定的工单版本　</small><code id="revision">{escape(str(ticket.get('revision','缺失')))}</code></p>""")
+<p>原始差异样例中 before 为已发布值，after 为来件值。</p><pre>{raw}</pre></details>""")
     if valid:
-        html.append(_form(_mapping(ticket)))
+        html.append(_form(_mapping(ticket), _exclusions(ticket)))
+    html.append(f'<p><small>绑定的工单版本　</small><code id="revision">{escape(str(ticket.get("revision","缺失")))}</code></p>')
     return "".join(html) + "</main></body></html>"

@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.11.1
+# AI Data Delivery · 0.12.0
+
+[Resume a handoff](references/objects.md) from a published receipt without chat history. Amend individual joins and formulas, reuse verified compiled objects, and verify periods before release. Review the proposed differences first and expand the evidence on demand.
 
 [Monthly delivery](references/objects.md) now binds DDL, field labels and reviewed rule rows. Preview selected definitions, pack a change sheet directly, and give the owner a local approval page with old and proposed values, exclusions and downstream effects.
 

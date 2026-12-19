@@ -215,6 +215,53 @@ class CloseTests(unittest.TestCase):
                      '--dest','bad',fail='formula')
             self.assertFalse((self.d/'bad').exists())
 
+    def test_cold_handoff_and_structural_links(self):
+        self.spec.pop('nodes')
+        self.spec.pop('params')
+        self.spec['objects']={
+            'src':{'from':'tickets t','where':'start <= t.day < end','key':'id'},
+            'fees':{'from':'src','by':'team','fields':{'qty':'sum(price)'}},
+            'pay':{'from':'src x','join':{'fees y':'x.team == y.team'},'keep':'id team',
+                   'fields':{'amt':'x.price-5 if y.qty>0 else 0'}}}
+        self.cmd(CLOSE,'pack','--start','2026-01','--file',save(self.d/'obj.json',self.spec),'--dest','obj')
+        source=self.d
+        self.d=source/'新接手者'
+        self.d.mkdir()
+        shutil.copytree(source/'obj',self.d/'a')
+        self.month(1)
+        self.month(2)
+        self.assertIsNone(read(self.d/'2/verification.json')['compile'])
+        cli=['a/close.py','resume','--prior','2']
+        brief=self.cmd(*cli,'amt')
+        self.assertEqual(set(brief['objects']),{'pay'})
+        self.assertNotIn('sql',json.dumps(brief))
+        notice=self.d/'决议.md'
+        notice.write_bytes('二月起\r\n有当期票则额外扣两元。'.encode('utf8'))
+        patch=dict(on=brief['on'],since='2026-02',notice=notice.name,allow=['items'],
+                   objects={'receipt':{'from':'src','keep':'id','key':'id'}},
+                   links={'pay':{'receipt r':'r.id == x.id'}},
+                   put={'pay.amt':'PREVIOUS - (2 if r.id is not None else 0)'})
+        amend=['a/close.py','pack','--file',save(self.d/'patch.json',patch),'--dest']
+        self.cmd(*amend,'old','--prior','1',fail='stale handoff')
+        self.cmd(*amend,'b','--prior','2')
+        job=read(self.d/'b/job.json')
+        self.assertEqual(job['compilation']['compiled'],['pay','receipt'])
+        self.assertEqual(job['compilation']['reused'],['fees','src'])
+        self.assertEqual(list(job['objects']['pay']['join']),['fees y','receipt r'])
+        save(self.d/'policy.json',{'effective_from':'2026-02-01'})
+        self.month(3,'b')
+        self.assertEqual(read(self.d/'3/2026-02.json')['items']['b']['amt'],113)
+        self.assertEqual(read(self.d/'3/handoff.json')['decisions'][-1]['restated'],['items'])
+        self.month(4,'b')
+        latest=self.cmd('b/close.py','resume','--prior','4','amt')
+        self.assertEqual(len(latest['decisions']),2)
+        self.assertIn('r.id',latest['objects']['pay']['fields']['amt'])
+        historical=self.cmd('b/close.py','resume','--prior','4','--period','2026-01','amt')
+        self.assertNotIn('on',historical)
+        self.assertNotIn('r.id',historical['objects']['pay']['fields']['amt'])
+        shutil.copyfile(self.d/'2/handoff.json',self.d/'4/handoff.json')
+        self.cmd('b/close.py','resume','--prior','4',fail='handoff does not match')
+
     def test_draft_then_review_changes_only_copy(self):
         shutil.copyfile(self.db,self.d/'trusted.db')
         with sqlite3.connect(self.db) as conn:

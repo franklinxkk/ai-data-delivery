@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+- Persist adopted decisions in the monthly receipt. Resume the current or historical model by selected fields, notice and source references.
+- Compile individual relationship and field edits. Reuse pinned SQL for unchanged objects and revalidate prior compiler generations. Permit structural and dated rule changes in one patch.
+- Group proposed repairs by business object. Keep impact, exclusions and explicit decisions visible with expandable evidence and a matching text summary.
+
 ## 0.11.1
 
 - Project each recipient's actual changed fields after filtering. Distinguish potential schema impact from observed history differences in machine-readable review data. Use the affected periods instead of potentially superseded scope text in multi-version review headings. Retain verification of existing 0.11.0 approvals.

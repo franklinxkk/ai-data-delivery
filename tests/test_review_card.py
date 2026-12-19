@@ -1,6 +1,7 @@
 """Business summary, escaped HTML and the actual offline export handler."""
 from base64 import b64encode
 from hashlib import sha256
+from html import unescape
 import json
 from pathlib import Path
 import re
@@ -32,7 +33,8 @@ def sample(mapping=False):
         plan = {"updates": [["r", "id", "007", "hours", 9, 0]]}
         example = dict(path=["net", "A"], before=10, after=90)
         effect = dict(month="2026-01", restored=1, other_differences=0, routes=routes, examples=[example])
-        diag.update(changed_cells=2, history={"2026-01": dict(consumers=["结算"], differences=1, examples=[example])},
+        diag.update(changed_cells=2, history={"2026-01": dict(consumers=["结算"], feed_fields={"结算": ["net"]},
+                                                              differences=1, examples=[example])},
                     probes=[dict(table="r", key={"id": "007"}, field="hours", observed=9, prior=0, effects=[effect]),
                             dict(table="r", key={"id": "008"}, field="hours", observed=6, prior=3, effects=[])])
     t = dict(format="repair/v1", status="pending_review", source="src", baseline="base", receipt="receipt",
@@ -42,39 +44,125 @@ def sample(mapping=False):
 
 
 class ReviewTest(unittest.TestCase):
+    def check_surface(self, t):
+        """Compare the rendered decision section, without reading the embedded raw ticket."""
+        page = card.render(t)
+        changes = page.split('<section id="changes">')[1].split("</section>")[0]
+        lines = [unescape(re.sub("<[^>]+>", "", line)) for line in changes.splitlines()]
+        self.assertEqual(card.plain(t), "\n".join(filter(None, lines)))
+        self.assertNotIn("<details open", page)
+        self.assertEqual(json.loads(unescape(page.split("<pre>")[1].split("</pre>")[0])), t)
+        return page
+
     def test_evidence_is_not_reversed_or_silently_included(self):
         t = sample()
         text = card.plain(t)
-        for s in ('r.id="007"', "计费时长 r.hours（时）", "9 → 0", "已发布 10 · 来件 90", "受影响下游 结算",
-                  "保留来件值", "008", "新增主键", "临时副本", "未提交", "@r.hours → due → /net"):
+        page = self.check_surface(t)
+        for s in ('r.id', "计费时长 r.hours（时）", "来件值 → 拟改值", '"007" 9 → 0',
+                  "2026-01 · 受影响下游 结算（net）", "其余来件值保留", "未提交", "已授权的更正", "先退回"):
             self.assertIn(s, text)
-        self.assertNotIn("无关", card.render(t))
+        for s in ("已发布 10 · 来件 90", "保留来件值", "008", "新增主键", "临时副本",
+                  "@r.hours → due → /net", "旧口径"):
+            self.assertNotIn(s, text)
+            self.assertIn(s, page.split("<details>", 1)[1].split("<pre>", 1)[0])
+        self.assertNotIn(t["revision"], text)
+        self.assertIn('id="revision">' + t["revision"], page)
+        self.assertNotIn("无关", page)
         self.assertEqual(t["review"]["scope"],"历史数据修复 · 2026-01")
-        self.assertIn("旧口径", card.render(t))
-        self.assertNotIn("新口径", card.render(t))
+        self.assertNotIn("新口径", page)
         self.assertNotIn("财务", text)
         t["plan"]["updates"][0][-1] = 13
-        self.assertIn("9 → 13", card.plain(t))
-        self.assertNotIn('id="download"', card.render(t))
+        self.assertEqual(card.plain(t), text.replace("9 → 0", "9 → 13"))
+        self.assertNotIn('id="download"', self.check_surface(t))
+
+    def test_group_by_table_key_and_field_without_omitting_any_object(self):
+        t = sample()
+        t["plan"]["updates"].extend([
+            ["s", "id", "007", "hours", 2, 3],
+            ["r", "id", 7, "hours", 0, None],
+            ["r", "serial", "007", "hours", 2, 1],
+            ["r", "id", "007", "name", "", "0"],
+            ["r", "id", "007&<x>", "hours", 4, 4],
+        ])
+        text = card.plain(t)
+        self.assertEqual(text.count("来件值 → 拟改值"), 4)
+        self.assertIn('r.id 计费时长 r.hours（时） · 来件值 → 拟改值\n"007" 9 → 0\n7 0 → null\n"007&<x>" 4 → 4', text)
+        self.assertIn('s.id s.hours（单位未注明） · 来件值 → 拟改值\n"007" 2 → 3', text)
+        self.assertIn('r.serial 计费时长 r.hours（时） · 来件值 → 拟改值\n"007" 2 → 1', text)
+        self.assertIn('r.id r.name · 来件值 → 拟改值\n"007" "" → "0"', text)
+        page = self.check_surface(t)
+        self.assertEqual(page.count("<table>"), 4)
+        self.assertEqual(page.count('<th scope="row">'), 6)
+        self.assertNotIn('id="download"', page)
 
     def test_joint_aggregate_and_filtered_consumer(self):
-        diag=sample()["diagnosis"]
-        diag["history"]["2026-01"].update(consumers=["settle"],feed_fields={"settle":["groups"]})
-        state=dict(views={"settle":["groups"],"filtered":{"fields":["net"]}})
+        t = sample()
+        diag = t["diagnosis"]
+        diag["history"]["2026-01"].update(consumers=["settle"], feed_fields={"settle": ["groups"]})
+        state = dict(views={"settle": ["groups"], "filtered": {"fields": ["net"]}})
         # A single probe restores one detail, a joint correction changes the aggregate.
-        result=card.build(state,diag,{})
-        self.assertEqual(result["feeds_kind"],"observed")
-        self.assertEqual(result["feeds"],{"settle":["groups"]})
-        self.assertEqual(sample(True)["review"]["feeds_kind"],"potential")
+        t["review"] = card.build(state, diag, t["plan"])
+        self.assertEqual(t["review"]["feeds_kind"], "observed")
+        self.assertEqual(t["review"]["feeds"], {"settle": ["groups"]})
+        self.assertEqual(sample(True)["review"]["feeds_kind"], "potential")
+        diag["history"]["2026-02"] = dict(consumers=["cash"], feed_fields={"cash": ["total"]})
+        diag["history"]["2026-03"] = dict(consumers=[], feed_fields={})
+        t["verified_history"] += ["2026-02", "2026-03", "2026-04"]
+        t["review"] = card.build(state, diag, t["plan"])
+        text = card.plain(t)
+        self.assertEqual([line for line in text.splitlines() if "受影响下游" in line], [
+            "2026-01 · 受影响下游 settle（groups）", "2026-02 · 受影响下游 cash（total）",
+            "2026-03 · 受影响下游 无"])
+        for s in ("filtered", "net", "2026-04"):
+            self.assertNotIn(s, text)
+        self.check_surface(t)
+
+    def test_legacy_ticket_does_not_promote_a_route_to_a_recipient(self):
+        t = sample()
+        del t["diagnosis"]["history"]["2026-01"]["feed_fields"]
+        state = dict(views={"filtered": ["net"]})
+        t["review"] = card.build(state, t["diagnosis"], t["plan"], legacy=True)
+        self.assertEqual(t["review"], dict(fields={}, paths={}, scope="", feeds={"filtered": ["net"]}))
+        for has_review in (True, False):
+            if not has_review:
+                del t["review"]
+            del t["revision"]
+            t["revision"] = card.fingerprint(t)
+            self.assertIn('id="download"', self.check_surface(t))
+            self.assertIn("2026-01 · 受影响下游 结算\n", card.plain(t))
+            self.assertNotIn("filtered", card.plain(t))
+            self.assertNotIn("net", card.plain(t))
 
     def test_schema_is_a_hypothesis(self):
         t = sample(True)
         text = card.plain(t)
-        for s in ("移除整列 r.offset", "r.elapsed → 计费时长 r.hours", "5/5", "4/5", "可能涉及 结算",
-                  "不能证明业务等价"):
+        page = self.check_surface(t)
+        for s in ("移除整列 r.offset", "r.elapsed → 计费时长 r.hours（时）", "可能涉及 结算（net）",
+                  "不能证明业务等价", "全部行（含新增记录）", "改名及整列移除授权", "未核实先退回"):
             self.assertIn(s, text)
+        for s in ("5/5", "4/5", "临时副本"):
+            self.assertNotIn(s, text)
+            self.assertIn(s, page.split("<details>", 1)[1].split("</details>", 1)[0])
         self.assertNotIn("受影响下游", text)
-        self.assertIn('id="mapping" type="checkbox" disabled>', card.render(t))
+        self.assertIn('id="mapping" type="checkbox" disabled>', page)
+        t["plan"] = dict(rename={"r": {"offset": "hours"}}, drop={"r": ["elapsed"]})
+        self.assertIn("改名 r.offset → 计费时长 r.hours（时）\n移除整列 r.elapsed", card.plain(t))
+        self.assertNotIn('id="download"', self.check_surface(t))
+
+    def test_only_relevant_confirmation(self):
+        t = sample(True)
+        del t["plan"]["drop"]
+        issue = t["diagnosis"]["schema"][0]
+        issue["added"].remove("offset")
+        del issue["compare"][0]["equal"]["offset"]
+        del t["revision"]
+        t["revision"] = card.fingerprint(t)
+        page = self.check_surface(t)
+        self.assertIn("改名授权", card.plain(t))
+        self.assertIn('id="mapping" type="checkbox" disabled>', page)
+        self.assertNotIn("移除", page)
+        self.assertNotIn("排除", page)
+        self.assertIn('id="mapping" type="checkbox" disabled hidden>', self.check_surface(sample()))
 
     def test_missing_and_injected_text(self):
         self.assertNotIn("<form", card.render({}))

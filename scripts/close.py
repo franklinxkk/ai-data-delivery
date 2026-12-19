@@ -16,11 +16,12 @@ import flow as f
 import concepts
 import tickets
 import business
+import handoff
 import review_card
 import ingest_ddl
 import csv
 
-SUPPORT = (concepts,tickets,business,review_card,ingest_ddl)
+SUPPORT = (concepts,tickets,business,review_card,ingest_ddl,handoff)
 from flow import require, read, write, ledger_hash, fingerprint, file_hash, encode
 
 ROOT = Path(__file__).resolve().parent
@@ -125,20 +126,22 @@ def card(model, ids):
 
 
 def pack(args):
-    old = f.load_model(args.prior / "model.json") if args.prior else None
+    state = previous(args.prior) if args.prior else None
+    old = state["versions"][state["active"]] if state else None
     if args.file.suffix.lower() in (".csv",".tsv"):
         require(old and args.allow and args.base,"rule change needs --prior --base REV --allow OUTPUTS")
         task = dict(rule_file=args.file.name,base=args.base,allow=args.allow)
     else:
         require(not getattr(args,"base",None) and not getattr(args,"allow",None),"use base and allow in JSON")
         task = read(args.file)
+    links = handoff.expand(task,old,args.file.parent,state)
     meta = business.bind(task,args.file.parent,old,args.start)
+    decision = handoff.describe(task,links)
     semantic = "objects" in task or "set" in task or (old and "objects" in old)
     require(not meta or semantic, "sources require semantic objects")
     objects = concepts.compile_objects(task, old, meta) if semantic else None
     compile_task(task, args.file.parent, old)
     if old:
-        state = previous(args.prior)
         require(not args.start, "--start is only for an initial release")
         start = min(state["periods"])
         views = state["views"]
@@ -166,10 +169,8 @@ def pack(args):
             require(sources[rule["citation"]]["sha256"]==rule["source"],"rule source changed during build")
         extensions["business"]=meta
     if objects:
-        for name, obj in objects.items():
-            obj["cite"] = spec["nodes"][name]["cite"]
-            require(concepts.render(business.resolve(obj,meta))["sql"] == spec["nodes"][name]["sql"],
-                    f"{name}: object and SQL disagree")
+        compiler = fingerprint([file_hash(m.__file__) for m in (f,concepts,business,ingest_ddl,handoff)])
+        extensions["compilation"]=handoff.build_record(compiler,old,objects,task,spec,decision)
         extensions["objects"] = objects
     job = sign(dict(format=FORMAT, spec=spec, views=views, sources=sources, parent=parent, start=start,
                     since=since, allow=allow, runner=file_hash(__file__), engine=file_hash(f.__file__),
@@ -184,13 +185,18 @@ def pack(args):
     return atomic_dir(args.dest, publish)
 
 
-def previous(root):
+def previous(root, *, preview=False):
     state = pinned(root / "state.json")
     require(state["format"] == FORMAT and state["periods"], "wrong prior delivery")
     validate_views(state["views"], state["versions"][state["active"]]["spec"])
     current = f.load_model(root / "model.json")
     require(current["revision"] == state["active"] and current == state["versions"][state["active"]],
             "prior model and receipt mismatch")
+    if "decisions" in state:
+        memory=pinned(root/"handoff.json")
+        require(memory==sign(handoff.index(state)), "handoff does not match receipt, retrieve current release")
+    if preview:
+        return state
     for m, entry in state["periods"].items():
         require(f.MONTH.fullmatch(m) and entry["version"] in state["versions"], "invalid period receipt")
         require(ledger_hash(read(root / (m + ".json"))) == entry["report"], f"{m}: prior report altered")
@@ -467,6 +473,7 @@ def evaluate(args, job, prior, control, policy, db):
                       parent=prior["active"] if prior else None) if change or not prior else active)
     if (change or not prior) and "objects" in job:
         candidate["objects"] = job["objects"]
+        candidate["compilation"] = job["compilation"]
         if "business" in job:
             candidate["business"]=job["business"]
     reports, work, changes, compare_old, predicates = {}, {}, {}, {}, []
@@ -555,6 +562,14 @@ def close(args):
                           effective=job["since"] or job["start"],
                           active=candidate["revision"], versions=versions, views=job["views"],
                           release=job["revision"], controls=checks, dispatch=ledger_hash(dispatch), snapshot=digest))
+        if "compilation" in job:
+            entries=handoff.record(candidate,prior,job,args.month,audit["impact"],audit["changed"]) if (
+                not prior or job["revision"]!=prior["release"]) else prior["decisions"]
+            state.pop("revision")
+            state=sign(dict(state,decisions=entries))
+            write(stage / "handoff.json",sign(handoff.index(state)))
+            audit["compile"]={k:job["compilation"][k] for k in ("compiled","reused","revalidated")} if (
+                not prior or job["revision"]!=prior["release"]) else None
         write(stage / "model.json", candidate)
         write(stage / "state.json", state)
         write(stage / "dispatch.json", dispatch)
@@ -568,15 +583,18 @@ def close(args):
 def main():
     argv = sys.argv[1:]
     pack_mode = argv[:1] == ["pack"]
-    focus = argv[:1] in (["focus"], ["card"], ["delta"])
+    focus = argv[:1] in (["focus"], ["card"], ["delta"], ["resume"])
     ticket = argv[:1] in (["ticket"], ["restore"])
     diagnosis = argv[:1] == ["diagnose"] or ticket
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("--prior", type=Path, required=focus or diagnosis)
     if focus:
         p.add_argument("ids", nargs="*")
-        if argv[0]=="delta":
+        if argv[0] in ("delta","resume"):
             p.add_argument("--file",type=Path)
+        if argv[0]=="resume":
+            p.add_argument("--period")
+            p.add_argument("--proof",action="store_true")
     elif diagnosis:
         p.add_argument("--db", type=Path, required=True)
         p.add_argument("--against", type=Path, required=True)
@@ -609,7 +627,9 @@ def main():
         elif diagnosis:
             answer = diagnose(args)
         elif focus:
-            if argv[0]=="delta":
+            if argv[0]=="resume":
+                answer=handoff.recall(previous(args.prior,preview=True),args.ids,args.file,args.period,args.proof)
+            elif argv[0]=="delta":
                 # Preview from the pinned model alone. Pack still re-checks the complete receipt.
                 answer=business.delta(f.load_model(args.prior/"model.json"),args.ids,args.file)
             else:

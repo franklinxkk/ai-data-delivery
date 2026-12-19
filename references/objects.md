@@ -2,6 +2,27 @@
 
 本地可信 SQLite 累计快照。Python 标准库。下文 C 代指 python -X utf8 -B scripts/close.py。每次交付都是独立可运行程序，不默认发往外部。常规调度不需要模型。
 
+## 换人和结构更正
+
+只需上一期完整结果 LAST、已核实的新原件和可执行程序。不要转交聊天记录。交付包 app/close.py 与 C 支持同样命令。接手时只看本节即可。
+
+    C resume --prior LAST --file 更正.md
+    C resume --prior LAST owner orders.net
+    C pack --prior LAST --file change.json --dest app2
+
+resume 按通知里出现的字段和物理表检索。也可显式选字段、对象.字段、对象名或表名。无选择时返回索引。需要证据定位加 --proof。加 --period YYYY-MM 查历史，历史结果不可当最新回执。旧版缺失的决定标为只见存量月份。
+
+~~~json
+{"on":"resume 返回的 on","since":"2026-04","allow":["details","teams"],"notice":"更正.md",
+ "objects":{"tags":{"from":"log","where":"day < end","latest":["id","day seq"],"keep":"id flag"}},
+ "links":{"bill":{"tags g":"g.id == t.id"}},
+ "put":{"bill.dept":"g.flag if g.flag is not None else PREVIOUS"}}
+~~~
+
+links 按对象合并左连接，键为完整的“表或对象 别名”，值为条件，null 删除。put 键为 对象.计算字段，PREVIOUS 仅在 put 中指原字段公式。透传字段改用计算字段时须从 keep 移除，用 set 修改 对象.keep。objects 只加新对象。set 仍可修改 对象.属性 或 对象.fields.字段。新对象支持 by 按键汇总加 fields（如 sum(minutes)），或 latest 按分组键及降序优先字段取最后一行并显式 keep。where 在 latest 前执行。条件按 Python 表达式，日期 start 含、end 不含，p.参数名。与参数同次纠正再加 "rule_file":"调价.csv"，须同一生效月。notice 是精短的已确认原件全文，长材料改用 evidence。路径相对 JSON。allow 仅填允许变化的输出。示例要求原对象已有 dept 公式并投影 id。
+
+handoff.json 是可独立查阅的决定索引，随完整输出一起保存。resume 校验当前模型、回执与索引，pack 再核对全量交付。换版本时首个补丁重新核对旧 SQL。同版本只编译新增或编辑的对象，运行仍按依赖验证受影响结果。验证明细在 verification.json，区分 compile 和 work。常规月使用原程序；异常可用 python app/close.py ticket --prior LAST --against LAST.db --db BAD.db --dest ticket.json --html 审核.html。禁止代签。
+
 ## 首建
 
 C pack --start 2026-01 --file model.json --dest app
