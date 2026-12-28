@@ -4,7 +4,7 @@ description: Build reusable enterprise ontology relations from customer catalogs
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.20.0
+  version: 0.21.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -16,7 +16,7 @@ metadata:
 
 # AI Data Delivery
 
-For data-platform and knowledge exports, use [composable relations](references/relations.md). Map business objects, preserve pre-adjustment amounts and expose dated, reusable grains to an independent Agent through a read-only API. Review grants separately.
+For data-platform and knowledge exports, use [composable relations](references/relations.md). Map business objects, preserve pre-adjustment amounts and expose dated, reusable grains to an independent Agent through a read-only API. Review grants separately. Declare evidence keys, versions, business values and calendar before publishing versioned inputs. Use conflicts=isolate for local holds. Bound temporary rules with until. Verify [grain and coverage](references/grain.md) and validate each monthly evidence receipt before displaying cached answers.
 
 If copies can share an error, identify the original event recorder and set up [event checks](references/event-anchor.md). For variable calendars, independent retrieval, catalog binding and multiple goals use the [host bridge](references/portal.md). Ask who holds the original. Distinguish a failed lookup from contradictory evidence.
 

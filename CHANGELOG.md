@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0
+
+- Check parent coverage and repeated parent keys in role aggregates. Support explicit matched-parent scope and per-column reductions.
+- Validate winning evidence revisions during publication and delivery. Isolate affected node-months when configured.
+- Limit temporary rules to an inclusive end month. Publish effective lineage, dated query receipts and revalidation. Withhold dependent results on knowledge withdrawal.
+- Relation format 2 requires rebuilding existing forms and mapping versioned evidence. The prior standalone runtime remains unchanged.
+
 ## 0.20.0
 
 - Bind customer catalogs, typed business relationships and effective knowledge to a replayable graph. Expose checked intermediate amounts, aggregation, comparisons and directional joins through a separately authorized local API.

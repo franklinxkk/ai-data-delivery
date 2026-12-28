@@ -12,7 +12,7 @@ import shutil
 import tempfile
 from contextlib import closing
 
-FORMAT = 'ai-data-delivery/relations/1'
+FORMAT = 'ai-data-delivery/relations/2'
 SYSTEM = {'month', 'start', 'end'}
 
 
@@ -113,24 +113,144 @@ def statement(node):
     return sql
 
 
+def parameter_names(node):
+    # Only colon bindings have a corresponding dated source. Reject alternate SQLite bind syntax.
+    sql = statement(node)
+    require(not re.search(r'[@$][A-Za-z_]\w*|\?\d*', sql), 'use :named parameters '+node['id'])
+    return set(re.findall(r':([A-Za-z]\w*)', sql))-SYSTEM
+
+
+def active(form, month):
+    return {k:live[-1] for k,rows in form.get('parameters',{}).items()
+            if (live:=[r for r in rows if r['since']<=month<=r.get('until','9999-12')])}
+
+
+def lineage(form,month):
+    rules = active(form,month)
+    result = {}
+    for n in form['nodes']:
+        names = parameter_names(n)
+        sources = set(n['sources'])
+        for k in n['depends']:
+            cutoff = form.get('evidence',{}).get(k,{}).get('cutoff')
+            if cutoff:
+                names.add(cutoff)
+            if k in result:
+                names.update(result[k]['parameters'])
+                sources.update(result[k]['sources'])
+        require(names<=rules.keys(), n['id']+' no applicable rule for '+month+': '+str(sorted(names-rules.keys())))
+        sources.update(rules[k]['source'] for k in names)
+        result[n['id']] = dict(sources=sorted(sources),parameters={k:rules[k] for k in sorted(names)})
+    return result
+
+
+def evidence_contract(form,tables):
+    specs = form.get('evidence',{})
+    require(isinstance(specs,dict) and specs.keys()<=tables.keys(), 'invalid evidence tables')
+    require(form.get('conflicts','stop') in ('stop','isolate'), 'unsupported conflict policy')
+    used = {d for n in form['nodes'] for d in n['depends']}
+    for key,t in tables.items():
+        cols = set(t['columns'])
+        markers = {'revision','rev','version','version_no','rev_no','revision_no'}
+        if key in used and (any(c.lower() in markers for c in cols) or t.get('versioned')):
+            require(key in specs, key+' needs a reviewed versioned evidence mapping')
+        if key not in specs:
+            continue
+        s = specs[key]
+        require(set(s)<={'key','revision','values','calendar','received','cutoff'},'unknown evidence settings '+key)
+        roles = s['key']+[s['revision']]+s['values']
+        require(s['key'] and s['values'] and len(set(roles))==len(roles)
+                and set(roles)<=cols-{t['key']}, 'invalid evidence key, revision or business values '+key)
+        require(('received' in s)==('cutoff' in s),'both receipt date and cutoff required '+key)
+        if 'calendar' in s:
+            c = s['calendar']
+            host = tables[c['table']]
+            require(set(c)=={'table','date','on'} and list(c['on'].values())==[host['key']]
+                    and c['on'].keys()<=cols and c['date'] in host['columns'], 'invalid event calendar '+key)
+            field = next(iter(c['on']))
+            require((host is t and field==t['key']) or field in s['key'] or field in s['values'], 'event reference must be part of the evidence contract '+key)
+        if 'received' in s:
+            require('calendar' in s and s['received'] in cols and s['cutoff'] in form.get('parameters',{}),
+                    'missing receipt calendar or cutoff parameter '+key)
+
+
+def conflicts(form,assets,month):
+    """Compare all winning revisions before SQL can discard ties by sorting on receipt IDs."""
+    tables = items(assets['objects'])
+    rules = active(form,month)
+    problems = {}
+    for name,spec in form.get('evidence',{}).items():
+        table = tables[name]
+        dates = {}
+        if 'calendar' in spec:
+            c = spec['calendar']
+            host = tables[c['table']]
+            ref = next(iter(c['on']))
+            dates = {r[host['columns'].index(host['key'])]:datetime.date.fromisoformat(r[host['columns'].index(c['date'])])
+                     for r in host['rows']}
+        if 'received' in spec:
+            day = rules[spec['cutoff']]['value']
+            require(type(day) is int and 1<=day<=31,'invalid close day')
+            close = datetime.date.fromisoformat(period(month)['end']).replace(day=day)
+        grouped = {}
+        for vals in table['rows']:
+            r = dict(zip(table['columns'],vals))
+            if 'calendar' in spec:
+                require(r[ref] in dates, name+' unknown calendar reference')
+                if dates[r[ref]].isoformat()[:7]!=month:
+                    continue
+            if 'received' in spec and datetime.date.fromisoformat(r[spec['received']])>close:
+                continue
+            k = tuple(r[col] for col in spec['key'])
+            rev = r[spec['revision']]
+            require(type(rev) is int and all(v not in (None,'') for v in k), 'missing key or noninteger revision '+name)
+            grouped.setdefault(k,{}).setdefault(rev,[]).append(r)
+        for k,versions in grouped.items():
+            highest = max(versions)
+            rows = versions[highest]
+            fields = [col for col in spec['values'] if len({r[col] for r in rows})>1]
+            if fields:
+                problems.setdefault(name,[]).append(dict(key=dict(zip(spec['key'],k)),revision=highest,
+                    fields=fields,records=[r[table['key']] for r in rows]))
+    disabled = {}
+    for n in form['nodes']:
+        deps = set()
+        for k in n['depends']:
+            if k in problems:
+                deps.add(k)
+            deps.update(disabled.get(k,{}))
+        if deps:
+            disabled[n['id']] = {k:problems[k] for k in sorted(deps)}
+    if disabled and form.get('conflicts')!='isolate':
+        raise ValueError('conflicting highest revision '+month+' '+str(problems)[:800])
+    return disabled
+
+
 def plan(form, assets):
-    require(set(form)<={'project','nodes','parameters','checks','gaps','notes','links','entities'} and form['project']==assets['project'], 'project or form mismatch')
+    require(set(form)<={'project','nodes','parameters','checks','gaps','notes','links','entities','evidence','conflicts'} and form['project']==assets['project'], 'project or form mismatch')
     nodes = items(form['nodes'])
     tables = items(assets['objects'])
     docs = items(assets['documents'])
     require(nodes and not {x.lower() for x in tables}.intersection(x.lower() for x in nodes), 'node absent or shadows asset')
+    evidence_contract(form,tables)
     params = form.get('parameters', {})
     for key, rows in params.items():
         ident(key)
         require(key not in SYSTEM and rows, 'invalid parameter '+key)
         prev = ''
         for r in rows:
+            require(set(r)<={'since','until','source','value'}, 'unknown rule field '+key)
             period(r['since'])
+            if 'until' in r:
+                period(r['until'])
+                require(r['until']>=r['since'], 'reversed temporary interval '+key)
+            require(not prev or r['since']>previous.get('until',''), 'overlapping temporary interval '+key)
+            previous = r
             require(r['since']>prev and number(r['value']) and docs[r['source']]['month']<=r['since'], 'invalid parameter revision '+key)
             prev = r['since']
     known = set(tables)
     for key, n in nodes.items():
-        require(set(n)<={'id','name','description','grain','fields','sources','depends','sql','source','select','where','group'},
+        require(set(n)<={'id','name','description','grain','fields','sources','depends','sql','source','select','where','group','measures'},
                 'unsupported mapping property '+key)
         require(n['name'] and n['description'] and n['fields'] and n['sources'] and set(n['sources'])<=docs.keys(), 'missing meaning/source '+key)
         require(n['depends'] and set(n['depends'])<=known, 'forward or missing dependency '+key)
@@ -138,6 +258,9 @@ def plan(form, assets):
         for c, meaning in n['fields'].items():
             ident(c)
             require(c.lower()!='period' and isinstance(meaning,str) and meaning.strip(), 'missing field meaning or reserved period')
+        for field,operators in n.get('measures',{}).items():
+            require(field in n['fields'] and type(operators) is list and
+                    set(operators)<={'sum','min','max','count','avg','distinct'}, 'unknown aggregation policy '+key)
         sql = statement(n)
         require(re.match(r'\s*(SELECT|WITH)\b',sql,re.I) and len(sql)<30000, 'expected reviewed SELECT '+key)
         known.add(key)
@@ -199,12 +322,11 @@ def materialize(form, assets, month, target=None):
     nodes = plan(form,assets)
     env = period(month)
     docs = items(assets['documents'])
-    lineage = {}
-    for k,revs in form.get('parameters',{}).items():
-        choices = [r for r in revs if r['since']<=month]
-        if choices:
-            env[k] = choices[-1]['value']
-            lineage[k] = choices[-1]['source']
+    blocked = conflicts(form,assets,month)
+    if target in blocked:
+        raise ValueError('conflicting highest revision '+month+' '+target+'; request issuer resolution')
+    provenance = lineage(form,month)
+    env.update({k:r['value'] for k,r in active(form,month).items()})
     wanted = set(nodes) if target is None else {target}
     require(wanted<=nodes.keys(), 'unknown capability')
     for k,n in reversed(list(nodes.items())):
@@ -221,12 +343,9 @@ def materialize(form, assets, month, target=None):
         for k,n in nodes.items():
             if k not in wanted:
                 continue
-            used = set(re.findall(r':([A-Za-z]\w*)',statement(n)))-SYSTEM
-            require(used<=lineage.keys(), 'inactive parameter '+str(used-lineage.keys()))
-            sources = set(n['sources'])|{lineage[p] for p in used}
-            for parent in n['depends']:
-                if parent in data:
-                    sources.update(data[parent]['sources'])
+            if k in blocked:
+                continue
+            sources = provenance[k]['sources']
             require(all(docs[d]['month']<=month for d in sources), k+' cites future documents')
             result = run_node(db,n,env)
             put(db,k,result['columns'],result['rows'])
@@ -257,9 +376,13 @@ def evaluate(form, assets, months):
     history = {m:materialize(form,assets,m) for m in months}
     for m,data in history.items():
         for edge in form.get('links',[]):
-            linked(data[edge['left']],data[edge['right']],edge)
+            if edge['left'] in data and edge['right'] in data:
+                linked(data[edge['left']],data[edge['right']],edge)
     outcomes = []
     for test in form.get('checks',[]):
+        if test['node'] not in history[test['month']] and test['node'] in conflicts(form,assets,test['month']):
+            outcomes.append(dict(test,blocked='same revision conflict'))
+            continue
         frame = history[test['month']][test['node']]
         col = frame['columns'].index(test['column'])
         values = [r[col] for r in frame['rows']]
@@ -278,7 +401,9 @@ def publish(form, assets, months, prior=None):
                 'edge' in g and {g['edge']['left'],g['edge']['right']}<=used]
     require(not affected, 'resolve missing rows or unmatched relationships '+str(affected))
     history,checks = evaluate(form,assets,months)
-    model = dict(format=FORMAT,schema=survey,form=form,months=months,checks=checks,
+    require(any(history.values()), 'no releasable business capability')
+    model = dict(format=FORMAT,schema=survey,form=copy.deepcopy(form),months=list(months),checks=checks,
+                 holds={m:conflicts(form,assets,m) for m in months},
                  results={m:{k:digest(r) for k,r in frame.items()} for m,frame in history.items()})
     if prior:
         model['prior'] = prior
@@ -291,7 +416,7 @@ def verify(model,assets):
     require(model['schema']['snapshot']==digest(assets),'source or data changed, rebuild and reapprove')
 
 
-def amend(model, original, doc, parameter, value, checks):
+def amend(model, original, doc, parameter, value, checks, until=None):
     verify(model,original)
     key = doc['id']
     form = copy.deepcopy(model['form'])
@@ -301,23 +426,30 @@ def amend(model, original, doc, parameter, value, checks):
     effective = doc['month']
     require(effective in model['months'], 'no batch available for correction')
     revisions = form['parameters'][parameter]
-    require(effective>revisions[-1]['since'] and number(value) and revisions[-1]['value']!=value,'expected forward change')
-    revisions.append(dict(since=effective,value=value,source=key))
+    require(effective>revisions[-1]['since'] and number(value) and active(form,effective)[parameter]['value']!=value,'expected forward change')
+    change = dict(since=effective,value=value,source=key)
+    if until is not None:
+        period(until)
+        require(effective<=until,'invalid rule interval')
+        change['until'] = until
+    revisions.append(change)
+    def applies(month):
+        return effective<=month and (until is None or month<=until)
     nodes = plan(form,assets)
     changed = set()
     for k,n in nodes.items():
-        if parameter in re.findall(r':([A-Za-z]\w*)',statement(n)) or changed.intersection(n['depends']):
+        if parameter in parameter_names(n) or any(form.get('evidence',{}).get(p,{}).get('cutoff')==parameter for p in n['depends']) or changed.intersection(n['depends']):
             changed.add(k)
     require(changed, 'parameter has no consumer')
-    archived = [c for c in form.get('checks',[]) if c['node'] in changed and c['month']>=effective]
+    archived = [c for c in form.get('checks',[]) if c['node'] in changed and applies(c['month'])]
     form['checks'] = [c for c in form.get('checks',[]) if c not in archived]+checks
     require(not archived or all(any(all(c[k]==t[k] for k in ('node','month','column','op')) for t in checks) for c in archived),
             'replace affected control with a newly reviewed expectation')
     newer = publish(form,assets,model['months'],model['revision'])
     diffs = {}
     for m,frames in model['results'].items():
-        diffs[m] = [k for k,v in frames.items() if newer['results'][m][k]!=v]
-        require(not set(diffs[m])-changed and (m>=effective or not diffs[m]),'unrelated or historical result changed')
+        diffs[m] = [k for k in nodes if newer['results'][m].get(k)!=frames.get(k) or newer['holds'][m].get(k)!=model['holds'][m].get(k)]
+        require(not set(diffs[m])-changed and (applies(m) or not diffs[m]),'unrelated or historical result changed')
     return assets,newer,dict(affected=sorted(changed),replayed=diffs,prior_checks=archived,source=key)
 
 

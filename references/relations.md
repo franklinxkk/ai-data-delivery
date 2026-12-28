@@ -39,6 +39,25 @@ python scripts/ontology.py deliver assets.json runtime --model model.json
 - checks 用审定数字独立核对 sum/min/max/count。首月取至少一笔客方核定结果。未提供独立凭据时记录限制，构建成功不代表核定。仅本地受信发布者执行构建。未覆盖任务写 gaps，notes 可写确认范围。客户缺列不要补造。改好后写新路径再构建。
 - 更正时给出 patch.json，例如 {"doc":{"id":"d2","title":"修订","text":"2 月起每组每月上限改为 9 小时","version":"r2","month":"2026-02"},"parameter":"cap","value":9,"checks":[]}。用 python scripts/ontology.py amend assets.json next --model model.json --patch patch.json。更正必须在交付月份内生效。被覆盖的核定样本须提交新期望。程序追踪依赖，完整重放已交付月份，输出新 assets、model 和 impact，保护生效前及无关节点。若结构、数据或其他制度变化，按完整快照重建和复验。历史交付保留原版。
 
+## 同版凭证与临时条款（relations/2）
+
+从旧版移交时保留旧运行时及快照。用新版本重新 build、核对、deliver 并授权，不能只改 format。所有实际承担修订语义的表须明确登记。系统会自动要求使用 rev、revision、version、version_no、rev_no、revision_no 或 versioned=true 的输入配置。其他字段名由现场人员按字典识别。缺少业务键、同版受理原则或实质字段要先问签发人。
+
+例如订单 orders 的主键为 oid，凭据 vouchers 的流水主键为 seq。按凭据对应订单的服务日归月，每订单每项 fee 取最高整数修订。同修订的撤销状态或金额不同，不能按流水先后猜。把以下属性放在 form 根节点。
+
+```json
+{
+  "conflicts":"isolate",
+  "evidence":{"vouchers":{"key":["order_id","fee"],"revision":"revision","values":["decision","amount"],
+    "calendar":{"table":"orders","on":{"order_id":"oid"},"date":"service_day"}}}
+}
+```
+
+- key 是不含流水号和版本号的业务键。values 覆盖改变计算与资格的全部字段，勿含重传时间。calendar.on 以一个关联字段指向发生对象的单列主键，date 是 YYYY-MM-DD。凭据本身携带业务日期时可将 calendar.table 设为该表自身，on 按自身主键连接，避免把流水主键当业务键。无 calendar 时按整份快照检查，不能区分月份。有限时收件才加 received（日期列名）和 cutoff（次月截止日参数名，含当日）。重复且内容相同允许存在，节点 SQL 仍须按相同依据选版、去重、处理撤销。若原件中没有独立修订，不可推断最高流水号代表批准。
+- 默认 stop 阻止有冲突的发布。isolate 仅对该月直接读取争议表及其依赖节点停算，受影响的校准记为 blocked。拆出不依赖争议表的独立业务事实。宿主按 model.holds 里的月份、业务键、差异字段及流水号向签发方核实。取得裁决后重新发布，不覆盖旧快照。不可用未审批结果绕过暂停。
+- 临时 patch 在根层添加 "until":"2026-02"，含当月。参数修订行有 since、可选 until、value、source。临时规则到期恢复仍生效的前版，禁止重叠或无规则兜底的计算。活动期间下架不能自动回退。仅把常设依据列入节点 sources，让 :参数名 决定分月增量来源及下游。按适用性拆分节点，勿混入与该计算无关的临时参数。历史校验须复跑。版次、适用日期与内容要由人核实。
+- 可选节点 measures 约束列的归约操作。不可加的费率或均值仅允许适合的操作，详见[关联聚合与匹配父键](grain.md)。检查受控 SQL 本身的粒度，防止在生成节点时已发生重复计数。
+
 ## 交接与消费
 
 runtime 仅供可信宿主使用，含运行代码、模型、摘要和校准信息。宿主从受控存储核对清单，单独保管客户数据及审批。grant.json 由宿主设置 project、revision（已批准模型摘要）、enabled、expires（截止 Unix 秒）、months、nodes、documents 和 tables，后三项分别为授权节点、制度和允许整表读取的已脱敏数据集 ID 数组。默认不给表级访问。先在宿主按租户、行列、期间与数据状态裁剪，复核每个授权节点及其推导是否允许披露。只授予允许整体展示的说明和缺口。任一外部前提失效应撤回 enabled。只读服务适用于单个本地信任范围。宿主设置唯一随机环境变量 ONTOLOGY_TOKEN 后执行 python runtime/ontology_api.py runtime/model.json assets.json grant.json。宿主接入正式环境需要自己的认证、审计、资源控制和网关。
@@ -49,3 +68,10 @@ runtime 仅供可信宿主使用，含运行代码、模型、摘要和校准信
 - {"op":"document","id":"d1"} 查看获准正文。{"op":"data","id":"worklog"} 仅在有整表授权时读取已裁剪快照。
 - {"op":"query","node":"paid","months":["2026-01"],"group":["team"],"measures":{"loss":["subtract",["sum","gross"],["sum","bill"]]},"order":[["loss","desc"]],"limit":3}。复用节点，不传 SQL。可传 revision 锁定版本，join 取一个获准角色 ID，右端列以角色名加下划线为前缀。where 是聚合前的 [列,比较符,常量] 数组，只支持 = != > >= < <=。列和常量类型要一致。不聚合用 columns 选列。跨月分组加 period。聚合支持 sum/count/min/max/avg/distinct，计行可用 ["count","*"]，组合支持 add/subtract/ratio，分母为零返回 null。查询无记录、零和失败要分开。不得对跨粒度的均值或比例直接相加。
 - 结果含 columns、rows、来源、版本及快照。能力之外的目标分别保留缺口。口语判断、引用与组合由消费 Agent 负责。查询不会自动判断原话与计划是否等价。
+
+
+### 回答与再次展示
+
+宿主在每次请求时按当前知识库更新 documents，也可设置 withdrawn 为已下架的文档 ID 数组。禁止把未审定正文复制到持久字段、备注或描述中。依赖被撤条款的节点月份不可查询，目录 node.availability[月份] 指明是否可用。其他月份和其他节点单独查询。旧宿主若不更新可见范围则离线服务不能感知上游撤回。
+
+query 的 grain 是输出分组列，明细按 period 和源业务键标识，source_grain 是源业务粒度。evidence 按月返回有效来源、版本和实际参数，receipt 绑定请求及本次结果。让宿主直接按 evidence 生成说明。再次使用时用 {"op":"validate","request":原始查询对象,"receipt":"查询摘要","citations":{"2026-01":["d1","d2"]}} 核对每月全部来源，ID 升序。需校验每笔参与组合的请求。失败后停止展示旧结论，重新查目录、计算并生成说明。接口重新核算，并不审核自由文本是否忠实，摘要不代替身份认证或签署。独立本地计算仍需核对取数集合、分子、分母和解释。
