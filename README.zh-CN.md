@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.18.0
+# AI Data Delivery · 0.19.0
+
+多方账目可能同错时，先确认谁在对账链之外留存[原始事件](references/event-anchor.md)。[多目标问答](references/portal.md)逐项核对原话和当期定义，授权失效时暂停受影响项。
 
 从底座目录接入、异议期每月不同、原件可能同源或工作台一次问多项时，使用[取件、日历、发布与分项问答](references/portal.md)。先确定独立持有人，取件失败与取得反证要分开处理。
 

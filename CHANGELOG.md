@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0
+
+- Require the approved, dated wording of each goal in dispatch. Reject unsupported shared scope and distinguish uncertain language from revoked or stale grants.
+- Check supplied publication metadata in both read paths, including identity, definition, effective date and package.
+- Add a required event record for capabilities that opt in. Recheck its status, isolate evidence failures and reject shared collection or verification credentials.
+- Rebuild and reauthorize affected packages. Register accepted phrases before migrating loosely routed questions. Existing models have no event recorder by default.
+
 ## 0.18.0
 
 - Bind per-month dispute deadlines to source coverage, closure, calculation and decision replay.

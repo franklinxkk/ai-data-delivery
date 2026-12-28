@@ -120,6 +120,9 @@ def build(host,task,base,prior=None):
             require(t['key'] and not field_assets._contract_error(t),f'{name}: invalid asset rule')
         require(any(t.get('compare') for t in assets.values()),'at least one independent transaction comparison required')
         field_recheck.validate(card,mode)
+        if previous and 'anchor' in latest.get('recheck',{}):
+            require('anchor' in card.get('recheck',{}),
+                    key+': retain the independent event control when revising a protected capability')
         spec=card.pop('model')
         for table,rule in assets.items():
             for col,days in rule.get('lag_days',{}).items():
@@ -269,7 +272,7 @@ def run_one(host,package,folder,request,*,internal_id=None,baseline=None):
 def evaluate(host,package,folder,request,*,internal_id=None,baseline=None):
     try:
         return run_one(host,package,folder,request,internal_id=internal_id,baseline=baseline)
-    except (KeyError,ValueError,TypeError,OSError,sqlite3.Error,IndexError,OverflowError) as e:
+    except (KeyError,ValueError,TypeError,OSError,sqlite3.Error,IndexError,OverflowError,AttributeError) as e:
         return blocked('HOLD','execution',str(e)[:320],'检查审批、原件、业务定义及实际列名，保留旧交付。')
 
 
@@ -330,15 +333,18 @@ def answer(package,release,grant,request):
             release['assurance']==package['assurance'] and
             (release['package']==package['revision'] or (release['package'] in package.get('accepted_packages',[])
              and grant.get('package')==package['revision'])) and grant['month']==month and
-            grant['project']==package['project'] and f.names(grant['allow']),'stale or unauthorized release')
+            grant['project']==package['project'] and grant.get('package',package['revision'])==package['revision'] and
+            f.names(grant['allow']),'stale or unauthorized release')
     cards=active(package,month)
     r=field_words.route(package,request['question'],month,cards,request.get('readings'))
     if r['status']!='BOUND':return dict(status=r['status'],reason=r['reason'])
     k=r['id']
     require(k in grant['allow'],'not authorized')
+    if 'published' in grant:
+        field_portal.check_view(package,cards,k,month,grant['published'])
     data=release['results'][k]
     if data['status']!='OK':return dict(status=data['status'],reason=data['code'])
-    require(data['binding']==cards[k]['binding'],'binding changed')
+    require(data['binding']==cards[k]['binding'] and data['revision']==cards[k]['revision'],'binding changed')
     if 'closure' in cards[k]:
         seals=grant.get('seals')
         if not isinstance(seals,dict) or not data.get('seal') or seals.get(k)!=data['seal']:

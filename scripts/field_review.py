@@ -5,7 +5,9 @@ from flow import read, require, ledger_hash
 
 
 def optional(path):
-    return read(path) if path.is_file() else {}
+    data=read(path) if path.is_file() else {}
+    require(isinstance(data,dict),path.name+' 应按能力编号提供凭证，请核实回件格式')
+    return data
 
 
 def select(folder, project, batch, month, card, snapshot, db, report, reusable):

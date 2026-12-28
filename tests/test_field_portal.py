@@ -86,6 +86,33 @@ class Portal(unittest.TestCase):
             a,b=dispatch([(q,'sales'),parts[1]])
             self.assertNotIn('value',a)
             self.assertEqual(b['value'],90)
+        for q in ('分门店销售额是多少','提成是多少','销售额是多少美元','2026-01-15销售额是多少','不包括作废的销售额'):
+            self.assertNotIn('value',dispatch([(q,'sales')])[0],q)
+        for broken in [
+            [parts[0],('退款额是多少，两项都只算西区','refunds')],
+            [('只看西区，','sales'),*parts],
+            [('上个月，','sales'),*parts],
+            [*parts,('两项都用万元','refunds')]]:
+            self.assertFalse(any('value' in x for x in dispatch(broken)))
+        def held():
+            a,b=dispatch(parts)
+            self.assertEqual((a['status'],b['value']),('HOLD',90))
+            self.assertNotIn('value',a)
+            self.assertNotIn('value',self.ask(rel,g,self.q)[0])
+        g['allow']=['refunds']
+        held()
+        g['allow']=['sales','refunds']
+        g['package']='other'
+        self.assertTrue(all(i['status']=='HOLD' for i in dispatch(parts)))
+        self.assertNotIn('value',self.ask(rel,g,self.q)[0])
+        del g['package']
+        view=g['published'].pop('sales')
+        held()
+        for field,value in [('id','refunds'),('binding','prior'),('since','2027-01'),('definition','扣除退款'),('unit','万美元'),('revision','v0'),('name','退款额')]:
+            g['published']['sales']=dict(view,**{field:value})
+            held()
+        g['published']['sales']=view
+        self.assertEqual([x['value'] for x in dispatch(parts)],[3100,90])
         g['published']['sales']['binding']='old'
         self.assertNotIn('value',dispatch(parts)[0])
 

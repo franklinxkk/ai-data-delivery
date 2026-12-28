@@ -167,25 +167,33 @@ def outside(record, approved, origin):
     """Compare authenticated paths, including leaf aliases, to exclude recycled evidence."""
     def path(t,role):
         return _trace(_id(t[role]),role,_index(t['nodes']),_index(t['checks']))
+    def independent(candidate,other,name):
+        # Aliases such as P or D are local to a record. Stable channel,
+        # custodian and receipt IDs also identify reuse across different roles.
+        action='请另找未参与制表及原件核验的独立保管人复查'
+        _disjoint(candidate.channels | candidate.origins | candidate.reviewers,
+                  other.channels | other.origins | other.reviewers,
+                  'repeat','外部凭证与'+name+'共用来源、采集或核验渠道',action)
+        _disjoint(candidate.receipts | candidate.citations,other.receipts | other.citations,
+                  'repeat','外部凭证复用了'+name+'的采集或核验凭据',action)
     try:
         candidate=path(record,'proof')
         ledger=path(record,'ledger')
         roots=set(candidate.sources)
         if roots!={_id(origin)}:
             raise _Gap('archive','外部凭证未追到指定原件持有人','请从预先登记的原始档案取得可追溯凭证')
+        independent(candidate,ledger,'台账')
         for t in approved:
             ordinary=path(t,'proof')
-            if ledger.origins.keys()!=path(t,'ledger').origins.keys():
+            prior_ledger=path(t,'ledger')
+            if ledger.origins.keys()!=prior_ledger.origins.keys():
                 raise _Gap('ledger','外部核对所用台账来源与已核来源不同','核对快照采集路径和台账登记')
+            independent(candidate,prior_ledger,'已核台账')
+            independent(candidate,ordinary,'已核原件')
             action='请另找未参与制表及原件核验的独立保管人复查'
-            _disjoint(candidate.channels,ordinary.channels,'repeat','外部档案与原件通过同一采集渠道',action)
-            _disjoint(candidate.origins,ordinary.origins,'repeat','外部档案复用了原件的来源',action)
-            _disjoint(candidate.receipts,ordinary.receipts,'repeat','复用了原件的采集凭据',action)
             _disjoint(candidate.reviewers,candidate.producers | ordinary.producers | ordinary.reviewers,
                       'repeat','外部核验方与原核验或生产方相同',action)
             _disjoint(candidate.producers,ordinary.reviewers,'repeat','档案生产方参与原核验',action)
-            _disjoint(candidate.citations,ordinary.citations | ordinary.receipts,'repeat','复用了原件的核验或采集记录',action)
-            _disjoint(candidate.receipts,ordinary.citations,'repeat','复用了原核验记录',action)
     except _Gap as gap:
         return [gap.issue]
     return []

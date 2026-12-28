@@ -15,6 +15,7 @@ def projection(package,cards,month,catalog):
     require(len(objects)==len(catalog['objects']) and len(metrics)==len(catalog['metrics'])
             and set(metrics)==set(cards),'duplicate or unbound semantic assets')
     relations={(x['left'],x['leftKey'],x['right'],x['rightKey']) for x in catalog['relations']}
+    require(len(relations)==len(catalog['relations']),'duplicate semantic relation')
     result=[]
     for k,c in cards.items():
         m=metrics[k]
@@ -27,6 +28,7 @@ def projection(package,cards,month,catalog):
             fields=set().union(*(r.get(i,[]) for i in ('key','required','compare','clocks')))
             require(fields<=cols and len(cols)==len(o['columns']),table+': invalid or missing source columns')
             for link in r.get('links',[]):
+                require(len(link['fields'])==len(link['target'])>0,table+': incomplete key')
                 for a,b in zip(link['fields'],link['target']):
                     require((table,a,link['to'],b) in relations and a in cols and b in objects[link['to']]['columns'],
                             table+'.'+a+': missing approved relation')
@@ -37,45 +39,90 @@ def projection(package,cards,month,catalog):
                 catalog=flow.ledger_hash({k:catalog[k] for k in ('project','objects','relations','metrics')}))
 
 
-def eligible(raw,cards,k,month,views):
-    q=unicodedata.normalize('NFKC',raw)
-    if any(word in q for word in cards[k].get('exclude',[])):return False
-    if re.search(r'上个?月|下个?月|本周|去年|上季|同比|环比|截至|每天|分开算|按天|按周|分组|排名|明细|只算|仅[限看要算]|只[要看计]|剔除|不含|不计|去掉|排除|换成|旧[版规口]|沿用|上次|去年|折合|换算|[0-9]+[日号]',q):
-        return False
-    for v in field_intent._DATE.finditer(q):
-        y,n,iy,inumber=v.groups()
-        number=field_intent._NUMERALS.index(n)+1 if n in field_intent._NUMERALS else int(n or inumber)
-        if (y or iy or month[:4])!=month[:4] or number!=int(month[-2:]):return False
-    if any(isinstance(v,dict) and text(v.get('name')) and v['name'] in q
-           for target,v in views.items() if target!=k):return False
-    direct=field_words.route({},q,month,cards)
-    return direct.get('id') in (None,k)
+def check_view(package,cards,key,month,views):
+    """The current publication must describe the active card, not merely carry its hash."""
+    require(isinstance(views,dict) and isinstance(views.get(key),dict),'missing publication')
+    v,c=views[key],cards[key]
+    require(v.get('id')==key and text(v.get('name')) and v.get('definition')==c['basis']
+            and all(v.get(x)==c.get(x) for x in ('since','binding','revision','unit')),
+            'stale semantic mapping')
+    require(field_words.route(package,v['name']+'是多少',month,cards).get('id')==key,
+            'unbound published name')
+
+
+_BOUNDARY=re.compile(r'[,;?!。]+$')
+_SHARED=re.compile(r'(?:两|二|三|这几|各|以上|全部|所有|前后)(?:者|项|个|条|问|指标|目标|数据)|(?:(?<!每.)(?<!每..)(?<!每...)都|一律|统一|一概|均|一起|全部(?!算上))(?:只|按|用|以|排除|不|去|限|是|算|改|看|换)|(?:范围|条件|口径)(?:相同|一样)|同上|也是如此|照上|照前|同样|也只|同一条件')
+
+
+def _clauses(pieces,cards,package,month):
+    # Don't let the splitter turn free-standing context into a discarded target,
+    # e.g. "只看西区，销售额多少，退款额呢？". A local unsupported goal can
+    # still coexist with separately scoped, fully covered goals.
+    raw=[unicodedata.normalize('NFKC',p['text']).strip() for p in pieces]
+    clean=[_BOUNDARY.sub('',q).strip() for q in raw]
+    if len(raw)>1:
+        if any(not x or re.search(r'[,;?!。]',x) or _SHARED.search(x) for x in clean):
+            return None
+        symbols=[]
+        extra=[e['language'] for e in package.get('words',[]) if e['id'] in cards and
+               e['binding']==cards[e['id']]['binding'] and e['since']<=month]
+        for c in [*cards.values(),*extra]:
+            symbols.extend(c.get('grammar',{}).get('topics',[]))
+            symbols.extend(pattern.replace('{month}','').removesuffix('是多少') for pattern in c.get('patterns',[]))
+            for group in [*c.get('terms',[]),*c.get('grammar',{}).get('required',{}).values()]:
+                symbols.extend(group)
+        # A detached qualifier cannot be turned into its own failed goal. This
+        # also covers split dates, dangling negatives and trailing exceptions.
+        if any(not any(s and unicodedata.normalize('NFKC',s) in x for s in symbols) for x in clean):
+            return None
+        if any('同月' in v for v in clean):
+            for v in clean:
+                if field_intent._DATE.search(v) and field_intent.route(v,month,{})['status']=='CLARIFY':
+                    return None
+    return clean
 
 
 def dispatch(package,release,grant,request,active,answer):
-    """Preserve the full, ordered input. No arbitrary model-generated SQL or implicit filters."""
+    """One reviewed language contract for ask and dispatch. Never substitute the published label."""
     flow.shape(request,'question month segments','question month segments','dispatch')
     q,month,pieces=request['question'],request['month'],request['segments']
     require(text(q) and len(q)<=4000 and isinstance(pieces,list) and 0<len(pieces)<=24 and
             all(isinstance(p,dict) and text(p.get('text')) for p in pieces) and
             ''.join(p['text'] for p in pieces)==q,'incomplete or altered source question')
     cards=active(package,month)
+    clauses=_clauses(pieces,cards,package,month)
+    def clarify(reason):
+        return dict(id='unknown',status='CLARIFY',reason=reason)
+    if clauses is None:
+        return [clarify('请把共同条件分别写进每个目标，明确各项的月份和范围。') for _ in pieces]
     out=[]
-    for part in pieces:
-        key=None
+    for part,raw in zip(pieces,clauses):
+        flow.shape(part,'text votes','text votes','segment')
+        votes=part['votes']
+        # Agreement is necessary, never sufficient. The original words, approved
+        # examples, definition period and units remain in force for each goal.
+        if not (isinstance(votes,list) and len(votes)==2 and isinstance(votes[0],str)
+                and votes[0]==votes[1] and votes[0] in cards):
+            out.append(clarify('本项目标未能一致识别，请明确要查的指标及适用范围。'))
+            continue
+        key=votes[0]
+        r=field_words.route(package,raw,month,cards,votes)
+        if r['status']!='BOUND' or r['id']!=key:
+            out.append(clarify(r['reason']))
+            continue
         try:
-            flow.shape(part,'text votes','text votes','segment')
-            votes=part['votes']
-            require(isinstance(votes,list) and len(votes)==2 and isinstance(votes[0],str)
-                    and votes[0]==votes[1] and votes[0] in cards,'conflicting readings')
-            key=votes[0]
-            require(isinstance(grant['published'],dict) and eligible(part['text'],cards,key,month,grant['published']),'check scope')
-            view=grant['published'][key]
-            c=cards[key]
-            require(view['binding']==c['binding'] and view['revision']==c['revision'] and
-                    view['unit']==c.get('unit'),'stale semantic mapping')
-            reply=answer(package,release,grant,dict(question=view['name']+'是多少',month=month,readings=votes))
+            if not isinstance(grant,dict) or not flow.names(grant.get('allow')) or key not in grant['allow']:
+                out.append(dict(id=key,status='HOLD',reason='当前查询授权不可用，请联系服务负责人核实权限。'))
+                continue
+            check_view(package,cards,key,month,grant.get('published'))
+        except (KeyError,TypeError,ValueError,IndexError):
+            out.append(dict(id=key,status='HOLD',reason='发布的指标与当期定义不符，请管理端核实发布映射。'))
+            continue
+        try:
+            reply=answer(package,release,grant,dict(question=raw,month=month,readings=votes))
+            if reply['status']=='OK':
+                require(reply['capability']==key,'wrong target')
             out.append(dict(reply,id=key))
         except (ValueError,TypeError,KeyError,IndexError):
-            out.append(dict(id=key or 'unknown',status='CLARIFY',reason='请核实本项对象、范围、月份及当前发布权限'))
+            out.append(dict(id=key,status='HOLD',reason='结果批次、口径或授权未通过复核，请服务负责人重新核验。'))
     return out

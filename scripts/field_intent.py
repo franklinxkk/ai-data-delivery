@@ -78,11 +78,16 @@ def _language(card, month):
     grammar = card["grammar"]
     if "patterns" in card or "terms" in card:
         raise ValueError("grammar 不能与 terms 或 patterns 同时登记")
-    if not isinstance(grammar, dict) or set(grammar) - {"required", "optional", "units"}:
-        raise ValueError("grammar 仅支持 required、optional 和 units")
+    if not isinstance(grammar, dict) or set(grammar) - {"required", "optional", "units", "topics"}:
+        raise ValueError("grammar 仅支持 required、optional、units 和 topics")
     required, optional = grammar.get("required"), grammar.get("optional", {})
     if not isinstance(required, dict) or not required or not isinstance(optional, dict):
         raise ValueError("grammar 须按名称登记词组，required 至少包含一组业务词")
+    if "topics" in grammar:
+        # Recognizing what an unsupported question is about must not authorize a number.
+        topics = _words(grammar["topics"])
+        if any(len(v) < 2 or v in _REQUEST or v == "多少" or "{" in v or "}" in v for v in topics):
+            raise ValueError("topics 只能登记可识别的业务对象词")
     if "units" in grammar:
         if not units:
             raise ValueError("请先登记能力的输出单位 unit，再提供等价单位别称 units")
