@@ -18,7 +18,7 @@ _DATE = re.compile(
 # A new business qualifier requires an explicit card, even if both readers agree.
 _FILLER = re.compile(
     r"(?:请问|请|麻烦|帮我|我想知道|我想看|查询|查一下|查下|查|看一下|看|"
-    r"给我|告诉我|显示|一共|总共|合计|到底|为|有|是|多少|几元|元|的|呢|吗|呀|啊|[, ])*"
+    r"给我|告诉我|显示|一共|总共|合计|到底|为|有|是|多少|的|呢|吗|呀|啊|[, ])*"
 )
 
 
@@ -77,6 +77,7 @@ def route(question, month, cards, tickets=None):
         return _result("CLARIFY", "请按单个月份提问")
 
     matches = []
+    candidates = 0
     try:
         if not isinstance(cards, dict):
             raise ValueError
@@ -93,21 +94,30 @@ def route(question, month, cards, tickets=None):
                 continue
             if all(any(term in query for term in group) for group in groups):
                 if templates is None or query in templates:
-                    matches.append((key, groups, templates is not None))
+                    candidates += 1
+                    if templates is None:
+                        remaining = _DATE.sub(" ", query)
+                        for term in sorted({word for group in groups for word in group}, key=lambda word: (-len(word), word)):
+                            remaining = remaining.replace(term, " ")
+                        # Measurement words cannot be discarded as general politeness.
+                        if "unit" in card:
+                            unit = _clean(card["unit"])
+                            remaining = re.sub(r"(?:多少|几)" + re.escape(unit) + r"(?=呢?$|呀?$|啊?$|吗?$)", "多少", remaining)
+                        if not _FILLER.fullmatch(remaining):
+                            continue
+                    matches.append(key)
     except ValueError:
         return _result("UNSUPPORTED", "请检查能力名称、词组及整句模板，仅支持 {month} 参数")
 
+    if not matches and candidates > 1:
+        return _result("CLARIFY", "多个口径或条件，请拆分问题明确范围")
+    if not matches and candidates:
+        return _result("UNSUPPORTED", "问题含有未覆盖的单位、对象、条件或说法，请按登记问法单独查询")
     if not matches:
         return _result("UNSUPPORTED", "本项目本月没有覆盖该问法的能力")
     if len(matches) != 1:
         return _result("CLARIFY", "问题对应多个口径，请明确要查哪一个")
-    key, groups, exact = matches[0]
-    if not exact:
-        remaining = _DATE.sub(" ", query)
-        for term in sorted({word for group in groups for word in group}, key=lambda word: (-len(word), word)):
-            remaining = remaining.replace(term, " ")
-        if not _FILLER.fullmatch(remaining):
-            return _result("UNSUPPORTED", "问题含有未覆盖的对象、条件或说法，请按登记问法单独查询")
+    key = matches[0]
     if tickets is not None and (not isinstance(tickets, list) or tickets != [key, key]):
         return _result("CLARIFY", "两份解读均须与原问题唯一匹配的口径一致，请复核")
     return _result("BOUND", "问题唯一匹配本月已登记的口径", key)

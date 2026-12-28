@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.1
+
+- Require unambiguous, populated lookup targets. Detect join multiplication from mismatched key types.
+- Treat requested currency as a unit. Support explicit unit labels on capability results and exclude partial name matches before selecting a meaning.
+- Rebuild and re-accept field packages from their reviewed source models on this runtime. Previous releases remain tied to their original code.
+
 ## 0.15.0
 
 - Add `python scripts/close.py field` to pack and inspect dated calculations with registered wording and supporting evidence. Replay examples of questions to accept or decline.

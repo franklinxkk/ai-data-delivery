@@ -104,6 +104,22 @@ def _relation(db, table, link):
     fields, target, other = link["fields"], link["target"], link["to"]
     present = " AND ".join(f"s.{q(f)} IS NOT NULL" for f in fields)
     match = " AND ".join(f"s.{q(a)} = t.{q(b)}" for a, b in zip(fields, target))
+    keys = ", ".join(map(q, target))
+    invalid = " OR ".join(f"{q(c)} IS NULL OR trim({q(c)})=''" for c in target)
+    if (db.execute(f"SELECT 1 FROM main.{q(other)} WHERE {invalid} LIMIT 1").fetchone()
+            or db.execute(f"SELECT 1 FROM main.{q(other)} GROUP BY {keys} HAVING count(*)>1 LIMIT 1").fetchone()):
+        yield _issue("ambiguous_link", other, ",".join(target), "关联目标键缺失或不唯一",
+                     "核实归属与生效期，按正确的复合键或限定后的目标映射")
+        return
+    # SQLite can equate distinct text keys with one numeric source (e.g. '1' and '01').
+    distinct = ", ".join(map(q, fields))
+    source = f"(SELECT DISTINCT {distinct} FROM main.{q(table)})"
+    joined = f"SELECT 1 FROM {source} s JOIN main.{q(other)} t ON {match} WHERE {present} "
+    if db.execute(joined + "GROUP BY " + ", ".join("s."+q(c) for c in fields)
+                  + " HAVING count(*)>1 LIMIT 1").fetchone():
+        yield _issue("ambiguous_link", table, ",".join(fields), "一项来源匹配多个目标",
+                     "统一关联键的类型、比较方式和粒度，再核对关联结果")
+        return
     sql = (f"SELECT 1 FROM main.{q(table)} s LEFT JOIN main.{q(other)} t ON {match} "
            f"WHERE {present} AND t.{q(target[0])} IS NULL LIMIT 1")
     if db.execute(sql).fetchone():

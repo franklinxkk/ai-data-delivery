@@ -80,11 +80,12 @@ def build(host,task,base,prior=None):
     rows=copy.deepcopy(prior['cards']) if prior else []
     impact=[]
     for raw in task['cards']:
-        shape(raw,'id revision since until terms patterns exclude assets model examples basis replaces',
+        shape(raw,'id revision since until unit terms patterns exclude assets model examples basis replaces',
               'id revision since assets model examples basis','capability')
         card=copy.deepcopy(raw)
         key,rev=card['id'],card['revision']
         require(ID.fullmatch(key) and text(rev) and text(card['basis']),'invalid ID, revision or business basis')
+        if 'unit' in card:require(text(card['unit']) and card['unit']==card['unit'].strip(),'invalid unit')
         start=period(card['since'])
         if 'until' in card:require(period(card['until'])>start,'empty effective window')
         previous=[a for a in rows if a['id']==key]
@@ -187,6 +188,7 @@ def run_one(host,package,folder,request,*,internal_id=None,baseline=None):
     meta['batch']=batch
     def stop(code,reason,action):
         return dict(blocked('HOLD',code,reason,action),**meta)
+    if 'unit' in card:meta['unit']=card['unit']
     grant=receipt.get('approved',{}).get(card['id'])
     if receipt.get('project')!=project or not text(batch) or grant!=card['binding']:
         return stop('approval','当前客户、批次或本体定义未获确认','由宿主核实生效版本、授权范围和发布审批。')
@@ -278,7 +280,7 @@ def answer(package,release,grant,request):
     if data['status']!='OK':return dict(status=data['status'],reason=data['code'])
     require(data['binding']==cards[k]['binding'],'binding changed')
     return dict(status='OK',capability=k,month=month,batch=release['batch'],revision=data['revision'],
-                basis=data['basis'],value=data['value'])
+                basis=data['basis'],value=data['value'],**({'unit':cards[k]['unit']} if 'unit' in cards[k] else {}))
 
 
 def cli(host,argv):

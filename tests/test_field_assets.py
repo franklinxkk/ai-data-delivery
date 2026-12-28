@@ -123,5 +123,16 @@ class FieldAssets(unittest.TestCase):
         self.assertIn(("invalid_contract", "bills", "key"), self.inspect_batch())
 
 
+    def test_link_target_must_be_unique_even_when_table_key_is_valid(self):
+        self.contract['bills']['links']=[dict(fields=['cid'],to='clients',target=['id'])]
+        self.change("UPDATE clients SET id='secret' WHERE org='B'")
+        for sql in (None,'SELECT count(*) FROM bills'):
+            self.assertIn(('ambiguous_link','clients','id'),self.inspect_batch(sql))
+
+    def test_distinct_text_keys_can_match_the_same_numeric_reference(self):
+        self.contract['bills']['links']=[dict(fields=['amount'],to='clients',target=['id'])]
+        self.change("UPDATE clients SET id=CASE WHEN org='A' THEN '0' ELSE '00' END")
+        self.assertIn(('ambiguous_link','bills','amount'),self.inspect_batch())
+
 if __name__ == "__main__":
     unittest.main()

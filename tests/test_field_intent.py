@@ -60,3 +60,12 @@ class FieldIntentTests(unittest.TestCase):
                      {"patterns": []}, {"patterns": ["{year}月结金额"]},
                      {"patterns": ["{month}{month}月结金额"]}, {"patterns": [".*金额"]}]:
             self.check("月结金额", "UNSUPPORTED", cards={"x": card})
+
+    def test_unit_mismatch_and_substring_candidate(self):
+        cards={'fees':dict(terms=[['入账额','入账金额']],unit='万元'),
+               'sales':dict(terms=[['金额','销售额']])}
+        self.check("七月入账额是多少元", "UNSUPPORTED", cards=cards, tickets=['fees','fees'])
+        self.check("七月入账额是多少万元", "BOUND","fees",cards=cards)
+        self.check("入账金额是多少", "BOUND","fees",cards=cards)
+        self.check("销售额是多少元", "UNSUPPORTED", cards=cards)
+        self.check("销售额", "BOUND", "sales", cards=cards)

@@ -38,7 +38,7 @@ def card(table, wording, rule):
                 outputs={"value": {"from": "entries", "value": "sum units"}})
     fields = dict(key=["id"], clocks=["posted"], required=["amount"], compare=["amount", "posted"])
     return dict(id=table, revision="v2" if rule == 3 else "v1", since=month, basis=RULES[rule-1],
-                assets={table: fields}, model=spec, patterns=["{month}" + wording],
+                assets={table: fields}, unit="元", model=spec, patterns=["{month}" + wording],
                 examples=[question(wording, month, accept=True), question("分门店" + wording, month, accept=False)])
 
 
@@ -126,6 +126,7 @@ class FieldDelivery(unittest.TestCase):
         held, answer = self.ask(release, grant, requests)
         self.assertEqual(held["status"], "HOLD")
         self.assertEqual(answer["value"], 90)
+        self.assertEqual(answer["unit"], "元")
         for secret in ("S11", "S12", "会计签单", "internal memo", "1500"):
             self.assertNotIn(secret, str([held, answer, read(release / "release.json")["results"]]))
 

@@ -1,4 +1,4 @@
-# AI Data Delivery · 0.15.0
+# AI Data Delivery · 0.15.1
 
 **Which questions can this month's data answer?** Use [offline commissioning](references/commissioning.md) to bind reviewed wording to a dated calculation. Run `python scripts/close.py field --help` for the commands. With an authorized SQLite snapshot, a batch receipt and independent records, `field certify` checks each capability separately. A missing source can hold one answer while others remain available.
 

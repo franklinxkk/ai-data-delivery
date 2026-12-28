@@ -1,4 +1,4 @@
-# AI Data Delivery · 0.15.0
+# AI Data Delivery · 0.15.1
 
 **这批数据能回答哪些问题？** 按[离线交付与核验](references/commissioning.md)把已审阅的问法绑定到当月生效的计算口径。运行 `python scripts/close.py field --help` 查看命令。拿到已授权的 SQLite 快照、批次回执和独立原件后，用 `field certify` 逐项核验。某张表缺数时，依赖它的问答暂停，其他通过核验的问答仍可使用。
 
