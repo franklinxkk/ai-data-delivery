@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import sqlite3
 import shutil
+import sys
 import tempfile
 from contextlib import closing
 
@@ -115,7 +116,9 @@ def statement(node):
 
 def parameter_names(node):
     # Only colon bindings have a corresponding dated source. Reject alternate SQLite bind syntax.
-    sql = statement(node)
+    # SQLite ignores parameters inside comments, string literals and quoted identifiers.
+    sql = re.sub(r"""--[^\n]*|/\*.*?(?:\*/|\Z)|'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]""",
+                 ' ', statement(node), flags=re.S)
     require(not re.search(r'[@$][A-Za-z_]\w*|\?\d*', sql), 'use :named parameters '+node['id'])
     return set(re.findall(r':([A-Za-z]\w*)', sql))-SYSTEM
 
@@ -174,10 +177,21 @@ def evidence_contract(form,tables):
                     'missing receipt calendar or cutoff parameter '+key)
 
 
+def eligible_rows(form, table, month):
+    """Use the same as-of population for evidence checks and the reviewed SQL."""
+    spec = form.get('evidence',{}).get(table['id'],{})
+    if 'received' not in spec:
+        return table['rows']
+    day = active(form,month)[spec['cutoff']]['value']
+    require(type(day) is int and 1<=day<=31,'invalid close day')
+    close = datetime.date.fromisoformat(period(month)['end']).replace(day=day)
+    pos = table['columns'].index(spec['received'])
+    return [r for r in table['rows'] if datetime.date.fromisoformat(r[pos])<=close]
+
+
 def conflicts(form,assets,month):
     """Compare all winning revisions before SQL can discard ties by sorting on receipt IDs."""
     tables = items(assets['objects'])
-    rules = active(form,month)
     problems = {}
     for name,spec in form.get('evidence',{}).items():
         table = tables[name]
@@ -188,27 +202,30 @@ def conflicts(form,assets,month):
             ref = next(iter(c['on']))
             dates = {r[host['columns'].index(host['key'])]:datetime.date.fromisoformat(r[host['columns'].index(c['date'])])
                      for r in host['rows']}
-        if 'received' in spec:
-            day = rules[spec['cutoff']]['value']
-            require(type(day) is int and 1<=day<=31,'invalid close day')
-            close = datetime.date.fromisoformat(period(month)['end']).replace(day=day)
-        grouped = {}
-        for vals in table['rows']:
+        # A disputed event date or parent link must not partition away the other
+        # copy of the same revision. Keep a local winner and look up all its peers.
+        grouped, winners = {}, {}
+        for vals in eligible_rows(form,table,month):
             r = dict(zip(table['columns'],vals))
+            event_month = month
             if 'calendar' in spec:
                 require(r[ref] in dates, name+' unknown calendar reference')
-                if dates[r[ref]].isoformat()[:7]!=month:
-                    continue
-            if 'received' in spec and datetime.date.fromisoformat(r[spec['received']])>close:
-                continue
+                event_month = dates[r[ref]].isoformat()[:7]
             k = tuple(r[col] for col in spec['key'])
             rev = r[spec['revision']]
             require(type(rev) is int and all(v not in (None,'') for v in k), 'missing key or noninteger revision '+name)
-            grouped.setdefault(k,{}).setdefault(rev,[]).append(r)
-        for k,versions in grouped.items():
-            highest = max(versions)
-            rows = versions[highest]
+            grouped.setdefault((k,rev),[]).append(r)
+            if event_month==month:
+                winners[k] = max(rev,winners.get(k,rev))
+        for k,highest in winners.items():
+            rows = grouped[k,highest]
             fields = [col for col in spec['values'] if len({r[col] for r in rows})>1]
+            if 'calendar' in spec and len({dates[r[ref]] for r in rows})>1:
+                # For self-dated receipts, the business date is material even
+                # when the form lists only the amount under values.
+                field = c['date'] if host is table else ref
+                if field not in fields:
+                    fields.append(field)
             if fields:
                 problems.setdefault(name,[]).append(dict(key=dict(zip(spec['key'],k)),revision=highest,
                     fields=fields,records=[r[table['key']] for r in rows]))
@@ -310,7 +327,8 @@ def run_node(db, n, env):
         raise ValueError(n['id']+' mapping: '+str(exc)) from exc
     finally:
         db.set_progress_handler(None,0)
-        db.set_authorizer(None)
+        # Clearing the callback with None requires Python 3.11.
+        db.set_authorizer(None if sys.version_info >= (3,11) else lambda *_: sqlite3.SQLITE_OK)
     require(len(rows)<=50000 and seen==set(n['depends']), n['id']+' row limit or unused dependency '+str(set(n['depends'])-seen))
     keys = [tuple(r[names.index(k)] for k in n['grain']) for r in rows]
     require(len(set(keys))==len(keys) and all(v is not None and v!='' for key in keys for v in key), 'duplicate/null grain '+n['id'])
@@ -339,7 +357,7 @@ def materialize(form, assets, month, target=None):
             db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 2000000)
         for t in assets['objects']:
             if t['id'] in wanted:
-                put(db,t['id'],t['columns'],t['rows'])
+                put(db,t['id'],t['columns'],eligible_rows(form,t,month))
         for k,n in nodes.items():
             if k not in wanted:
                 continue

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.1
+
+- Compare winning receipt revisions across business months. A conflicting event date or parent reference now blocks the affected results even without a monthly control total.
+- Apply the inclusive receipt cutoff to both revision checks and SQL inputs. Exclude parameter-like text in SQL comments, strings and quoted names from amendment and citation tracking.
+- Restore SQLite authorizer cleanup on Python 3.10 in both calculation runners.
+- Keep the relations/2 format. Rebuild and reapprove affected snapshots with the new runtime. Include the business month in the key when the issuer reuses numbers monthly.
+
 ## 0.21.0
 
 - Check parent coverage and repeated parent keys in role aggregates. Support explicit matched-parent scope and per-column reductions.

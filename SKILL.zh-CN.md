@@ -4,7 +4,7 @@ description: 用建表 SQL、库表目录、业务资料和访谈建立有依据
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.21.0
+  version: 0.21.1
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -16,7 +16,7 @@ metadata:
 
 # AI Data Delivery
 
-从客户底座和知识库交付给独立 Agent 时，先用[可组合的业务本体](references/relations.md)。核对真实对象、关系和生效条款，保留调整前后的业务粒度和可组合量，按授权经标准只读 API 交接。 有版本的业务凭证须在发布前声明 evidence 键、版本、实质字段和事件月。局部停算用 conflicts=isolate。临时更正填写 until。核对授权源，分月引用查询 evidence，展示前 validate。关联后先核对[粒度和覆盖](references/grain.md)。
+从客户底座和知识库交付给独立 Agent 时，先用[可组合的业务本体](references/relations.md)。核对真实对象、关系和生效条款，保留调整前后的业务粒度和可组合量，按授权经标准只读 API 交接。有版本的业务凭证须在发布前声明业务键、版本、实质字段和事件月。确认单号是否跨月复用。局部停算用 conflicts=isolate。临时更正填写 until。核对授权源，分月引用查询 evidence，展示前 validate。关联后先核对[粒度和覆盖](references/grain.md)。
 
 多方账目可能同错时，先确认谁在对账链之外留存[原始事件](references/event-anchor.md)。[多目标问答](references/portal.md)逐项核对原话和当期定义，授权失效时暂停受影响项。
 
