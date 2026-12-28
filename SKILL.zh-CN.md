@@ -4,17 +4,19 @@ description: 用建表 SQL、库表目录、业务资料和访谈建立有依据
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.19.0
+  version: 0.20.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
-  network: Loopback editor and optional selected database catalog only.
+  network: Loopback editor, optional local ontology API and optional selected database catalog only.
   environment: Remote catalog adapters read the explicitly named database password variable.
   sql: Offline DDL is parsed as text. Catalog access is metadata-only. Explicit flow runs read selected SQLite snapshots with reviewed SELECT rules.
   authorization: Python execution and writes use host permissions. Read is the experimental reading preapproval.
 ---
 
 # AI Data Delivery
+
+从客户底座和知识库交付给独立 Agent 时，先用[可组合的业务本体](references/relations.md)。核对真实对象、关系和生效条款，保留调整前后的业务粒度和可组合量，按授权经标准只读 API 交接。
 
 多方账目可能同错时，先确认谁在对账链之外留存[原始事件](references/event-anchor.md)。[多目标问答](references/portal.md)逐项核对原话和当期定义，授权失效时暂停受影响项。
 

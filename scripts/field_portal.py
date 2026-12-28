@@ -75,11 +75,24 @@ def _clauses(pieces,cards,package,month):
         # also covers split dates, dangling negatives and trailing exceptions.
         if any(not any(s and unicodedata.normalize('NFKC',s) in x for s in symbols) for x in clean):
             return None
-        if any('同月' in v for v in clean):
-            for v in clean:
-                if field_intent._DATE.search(v) and field_intent.route(v,month,{})['status']=='CLARIFY':
-                    return None
     return clean
+
+
+def _same_period(raw, previous, month, card):
+    """Resolve a leading anaphor only after a fully understood explicit month.
+
+    Do not trim an unsupported qualifier, expand a literal template, or let
+    a substitution evade an exclusion on the caller's original words.
+    """
+    if not raw:
+        return None
+    source = field_intent._clean(raw)
+    if not source.startswith(('同月', '同期')):
+        return raw
+    if (not previous or 'patterns' in card
+            or any(field_intent._clean(x) in source for x in card.get('exclude', []))):
+        return None
+    return month + source[2:]
 
 
 def dispatch(package,release,grant,request,active,answer):
@@ -96,9 +109,11 @@ def dispatch(package,release,grant,request,active,answer):
     if clauses is None:
         return [clarify('请把共同条件分别写进每个目标，明确各项的月份和范围。') for _ in pieces]
     out=[]
+    previous_month=False
     for part,raw in zip(pieces,clauses):
         flow.shape(part,'text votes','text votes','segment')
         votes=part['votes']
+        previous,previous_month=previous_month,False
         # Agreement is necessary, never sufficient. The original words, approved
         # examples, definition period and units remain in force for each goal.
         if not (isinstance(votes,list) and len(votes)==2 and isinstance(votes[0],str)
@@ -106,10 +121,17 @@ def dispatch(package,release,grant,request,active,answer):
             out.append(clarify('本项目标未能一致识别，请明确要查的指标及适用范围。'))
             continue
         key=votes[0]
+        resolved=_same_period(raw,previous,month,cards[key])
+        if resolved is None:
+            out.append(clarify('请明确本项的查询月份和范围。'))
+            continue
+        explicit=bool(field_intent._DATE.search(field_intent._clean(raw)))
+        raw=resolved
         r=field_words.route(package,raw,month,cards,votes)
         if r['status']!='BOUND' or r['id']!=key:
             out.append(clarify(r['reason']))
             continue
+        previous_month=explicit
         try:
             if not isinstance(grant,dict) or not flow.names(grant.get('allow')) or key not in grant['allow']:
                 out.append(dict(id=key,status='HOLD',reason='当前查询授权不可用，请联系服务负责人核实权限。'))

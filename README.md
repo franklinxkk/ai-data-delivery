@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.19.0
+# AI Data Delivery · 0.20.0
+
+For data-platform and knowledge exports, use [composable relations](references/relations.md). Map business objects, preserve pre-adjustment amounts and expose dated, reusable grains to an independent Agent through a read-only API. Review grants separately.
 
 If copies can share an error, identify the original event recorder and set up [event checks](references/event-anchor.md). For variable calendars, independent retrieval, catalog binding and multiple goals use the [host bridge](references/portal.md). Ask who holds the original. Distinguish a failed lookup from contradictory evidence.
 

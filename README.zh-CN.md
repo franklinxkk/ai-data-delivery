@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.19.0
+# AI Data Delivery · 0.20.0
+
+从客户底座和知识库交付给独立 Agent 时，先用[可组合的业务本体](references/relations.md)。核对真实对象、关系和生效条款，保留调整前后的业务粒度和可组合量，按授权经标准只读 API 交接。
 
 多方账目可能同错时，先确认谁在对账链之外留存[原始事件](references/event-anchor.md)。[多目标问答](references/portal.md)逐项核对原话和当期定义，授权失效时暂停受影响项。
 

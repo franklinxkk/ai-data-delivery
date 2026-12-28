@@ -14,6 +14,9 @@ _DATE = re.compile(
     r"(?<!\d)(?:(\d{4})年)?(\d{1,2}|十[一二]?|[一二三四五六七八九])月份?"
     r"|(?<!\d)(\d{4})[-/](\d{1,2})(?!\d)"
 )
+# These refer to the host's chosen reporting month, never the system clock.
+# A month is one whole span. It cannot be used twice or split a business word.
+_REPORT_MONTH = re.compile(r"这个月|这月|当月|本月")
 # Closed vocabulary. Object, scope, unit, comparison and business actions
 # must never be guessed from the project name or silently dropped.
 _REQUEST = (
@@ -28,6 +31,7 @@ _REQUEST = (
 # A bare modal can change meaning, e.g. 能修好的 and 修好的.
 _REQUEST.extend(prefix + action for prefix in ("能", "能否", "能不能", "可以", "方便")
                 for action in ("帮我", "帮忙", "给我", "告诉我"))
+_OPENING = re.compile(r"^(?:想(?:知道|问|看|查|了解)|再(?:报|查|说|看)(?:一下|下))")
 
 
 def _clean(value):
@@ -132,13 +136,20 @@ def _covers(parts, required, optional, units):
             add(prefix + unit, quantity | measure)
         for phrase in (f"按{unit}算", f"按{unit}计", f"以{unit}为单位", f"({unit})"):
             add(phrase, measure)
+        # A nominal request still names an exact approved unit. Do not
+        # accept a standalone classifier or prefixes of an unapproved unit.
+        for phrase in (f"给我个{unit}数", f"给我一个{unit}数"):
+            add(phrase, measure | quantity)
     for index, group in enumerate(required + optional, start=2):
         for word in group:
             add(word, (1 << index) | (quantity if "多少" in word else 0))
     needed = ((1 << len(required)) - 1) << 2
     masks = {0}
-    for part in parts:
+    for index, part in enumerate(parts):
         positions = {0: masks}
+        opening = _OPENING.match(part) if index == 0 else None
+        if opening:
+            positions[opening.end()] = set(masks)
         for i, char in enumerate(part):
             current = positions.pop(i, None)
             if not current:
@@ -173,9 +184,15 @@ def route(question, month, cards, tickets=None):
         number = _NUMERALS.index(number) + 1 if number in _NUMERALS else int(number or iso_number)
         if (year or iso_year or month[:4]) != month[:4] or number != int(month[-2:]):
             return _result("CLARIFY", "问题中的月份与查询月份不符，请确认年月")
-    if len(dates) > 1:
+    selected = list(_REPORT_MONTH.finditer(query))
+    if len(dates) + len(selected) > 1:
         return _result("CLARIFY", "请按单个月份提问")
-    parts = [query[:dates[0].start()], query[dates[0].end():]] if dates else [query]
+    periods = dates or selected
+    parts = [query]
+    if periods:
+        span = periods[0]
+        tail = query[span.end():]
+        parts = [query[:span.start()], tail.removeprefix("整月")]
 
     matches = []
     candidates = 0
@@ -193,7 +210,8 @@ def route(question, month, cards, tickets=None):
             if templates is not None and query not in templates:
                 continue
             candidates += 1
-            if templates is not None or _covers(parts, groups, optional, units):
+            if (templates is not None or _covers(parts, groups, optional, units)
+                    or selected and _covers([query], groups, optional, units)):
                 matches.append(key)
     except ValueError as exc:
         return _result("UNSUPPORTED", str(exc) or "请检查能力名称、词组及整句模板，不能留空")

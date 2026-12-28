@@ -1,20 +1,22 @@
 ---
 name: ai-data-delivery
-description: Build source-linked enterprise ontologies from schema and interviews. Run local multi-table rules, test corrections, and hand off offline models to agents. 本体建模、业务口径纠错、逐笔复算、语义包交接与变更影响追溯。
+description: Build reusable enterprise ontology relations from customer catalogs, knowledge and interviews. Publish an authorized local query API. Run local multi-table rules, test corrections, and hand off offline models to agents. 本体建模、业务口径纠错、逐笔复算、语义包交接与变更影响追溯。
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.19.0
+  version: 0.20.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
-  network: Loopback editor and optional selected database catalog only.
+  network: Loopback editor, optional local ontology API and optional selected database catalog only.
   environment: Remote catalog adapters read the explicitly named database password variable.
   sql: Offline DDL is parsed as text. Catalog access is metadata-only. Explicit flow runs read selected SQLite snapshots with reviewed SELECT rules.
   authorization: Python execution and writes use host permissions. Read is the experimental reading preapproval.
 ---
 
 # AI Data Delivery
+
+For data-platform and knowledge exports, use [composable relations](references/relations.md). Map business objects, preserve pre-adjustment amounts and expose dated, reusable grains to an independent Agent through a read-only API. Review grants separately.
 
 If copies can share an error, identify the original event recorder and set up [event checks](references/event-anchor.md). For variable calendars, independent retrieval, catalog binding and multiple goals use the [host bridge](references/portal.md). Ask who holds the original. Distinguish a failed lookup from contradictory evidence.
 

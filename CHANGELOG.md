@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.0
+
+- Bind customer catalogs, typed business relationships and effective knowledge to a replayable graph. Expose checked intermediate amounts, aggregation, comparisons and directional joins through a separately authorized local API.
+- Ship a portable runtime. Rebuild affected parameter revisions with prior-period and control checks, retaining earlier releases.
+- Recognize more equivalent calendar and unit expressions in the field dispatcher. Keep original-scope checks. Existing field packages stay on their own runtime until rebuilt.
+
 ## 0.19.0
 
 - Require the approved, dated wording of each goal in dispatch. Reject unsupported shared scope and distinguish uncertain language from revoked or stale grants.

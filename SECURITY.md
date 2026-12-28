@@ -28,3 +28,5 @@ Repair tickets contain row data. Restrict them like the source. Authenticate app
 Review pages and exported decisions contain sensitive business evidence. Handle them locally like the original data. A matching digest checks content, not identity or authorization. Verify reviewer authority through the enterprise approval channel. Only use authorized source paths.
 
 Survey outputs can contain sensitive keys. Restrict them to operators. The host authenticates both provenance feeds independently and rechecks revocation. Consistent fabrication can evade comparison. Only expose authorized field ask results. Reserve legacy mode for isolated compatibility tests.
+
+The optional local ontology API serves one separately approved snapshot per host identity. Never give consumers the host grant, SQL package, customer snapshot or bearer credential. Expose only approved projections via a trusted proxy. Enforce upstream permissions, evidence status, provenance, row scope and revocation in the host. Review all mapping code before running it.
