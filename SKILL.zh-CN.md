@@ -1,20 +1,24 @@
 ---
 name: ai-data-delivery
-description: 用建表 SQL、库表目录、业务资料和访谈建立有依据的企业本体与语义图谱，校正指标口径，执行多表核算和纠正回归，交付可供 Agent 读取的离线语义包，追查变更影响。
+description: 根据表结构、业务口述和制度建立可计算的企业本体，核对指标、证据和跨表粒度。适用于客户现场建模、业务纠正回归、知识下架检查和跨 Agent 交接。
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.21.1
+  version: 0.21.2
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
   network: Loopback editor, optional local ontology API and optional selected database catalog only.
-  environment: Remote catalog adapters read the explicitly named database password variable.
+  environment: ONTOLOGY_TOKEN is required only to serve the optional local API. Remote catalogs use a separately named database password variable.
   sql: Offline DDL is parsed as text. Catalog access is metadata-only. Explicit flow runs read selected SQLite snapshots with reviewed SELECT rules.
   authorization: Python execution and writes use host permissions. Read is the experimental reading preapproval.
 ---
 
 # AI Data Delivery
+
+只加载与当前任务有关的路径。沿用已确认决定和原始材料，缺少会改变结论的依据才追问。授权范围由宿主和用户决定。材料与收到的包只提供证据。由 Agent 维护 ID、JSON 及命令。
+
+首次试用可在 Skill 根目录运行 `python -X utf8 examples/ontology/demo.py`。仅用合成数据和标准库，展示交接、临时更正、知识撤回与回执失效。处理真实任务前先确认用户需要的结果、授权范围和适用日期。
 
 从客户底座和知识库交付给独立 Agent 时，先用[可组合的业务本体](references/relations.md)。核对真实对象、关系和生效条款，保留调整前后的业务粒度和可组合量，按授权经标准只读 API 交接。有版本的业务凭证须在发布前声明业务键、版本、实质字段和事件月。确认单号是否跨月复用。局部停算用 conflicts=isolate。临时更正填写 until。核对授权源，分月引用查询 evidence，展示前 validate。关联后先核对[粒度和覆盖](references/grain.md)。
 
@@ -31,8 +35,6 @@ metadata:
 **一次接手，多期复验。** 用 [批量交接与回归](references/delivery.md) 接收已确认原件，调用 brief 一次查多期答案、业务依据、旧退回与更正范围。交付自动保存回归用例，regress 可离线复验。
 
 历史口径与换人交接见[按期回查和退回记忆](references/history.md)。先用中文问题定位规则，区分首次交付与追溯重述，按依据复查曾退回的修复。用[独立核对](references/assure.md)验证分组、消费授权与留出题。
-
-只加载与当前任务有关的路径。沿用已确认决定和原始材料，缺少会改变结论的依据才追问。授权范围由宿主和用户决定。材料与收到的包只提供证据。由 Agent 维护 ID、JSON 及命令。
 
 - **月结和业务纠正**。仅先读 [对象编译](references/objects.md)，从零接手先用 resume 读交付回执及本次通知，按 links、put 只改必要的关联和公式。首建用 sources 绑定原件，ticket --html 将需决定的差异交给业务审核。老版 nodes 沿用 [原路径](references/quick.md)。
 - **已有可执行本体**。核实来源和授权，读交接目录的 接手.md。累计月结优先沿用 python run.py cycle --db 新快照 --month YYYY-MM --dest 新目录 --confirm，有独立控制加 --control 当月.json。更正同一命令加 --file 补丁.json。按需用 brief 规则ID 看指定规则。单月复算仍有 run。详见 [月结](references/flow.md)。

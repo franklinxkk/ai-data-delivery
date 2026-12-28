@@ -1,44 +1,51 @@
-# AI Data Delivery · 0.21.1
+<img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-从客户底座和知识库交付给独立 Agent 时，先用[可组合的业务本体](references/relations.md)。核对真实对象、关系和生效条款，保留调整前后的业务粒度和可组合量，按授权经标准只读 API 交接。有版本的业务凭证须在发布前声明业务键、版本、实质字段和事件月。确认单号是否跨月复用。局部停算用 conflicts=isolate。临时更正填写 until。核对授权源，分月引用查询 evidence，展示前 validate。关联后先核对[粒度和覆盖](references/grain.md)。
+# AI Data Delivery · 0.21.2
 
-**旧项目升级前请保留原运行包与快照。** 已发布可组合本体的项目请复核凭证业务键、收件截止日和生效依据，重新构建、核验、交付并由宿主重新授权。安装新版不会自动更新已交付的服务。[查看迁移和调用示例](references/relations.md)
+[English](README.md) · [下载安装包](https://github.com/franklinxkk/ai-data-delivery/releases/tag/v0.21.2) · [更新日志](CHANGELOG.md) · [安全说明](SECURITY.zh-CN.md)
 
-多方账目可能同错时，先确认谁在对账链之外留存[原始事件](references/event-anchor.md)。[多目标问答](references/portal.md)逐项核对原话和当期定义，授权失效时暂停受影响项。
+**让接手的 Agent 知道业务怎么算、依据在哪、什么时候该停算。**
 
-从底座目录接入、异议期每月不同、原件可能同源或工作台一次问多项时，使用[取件、日历、发布与分项问答](references/portal.md)。先确定独立持有人，取件失败与取得反证要分开处理。
+面向 FDE、项目经理和数据团队。把客户提供的表关系、业务口述与制度原文整理成可计算的企业本体。业务改一次口径，团队能查到受影响的月份、对象和依据，新 Agent 可以通过只读接口复算，无需翻找旧对话。
 
-[区分数据到齐、业务定案与独立原件](references/finality.md)，用[业务判例](references/memory.md)让接手人重放业务纠正。
+## 先跑一次交接
 
-**客户让你本月出数，材料却相互矛盾。** 先用[现场诊断](references/survey.md)从原话还原目标、寻找能区分两种解释的实例、检查表列与时钟，量出备用路径一对一、歧义和缺失的实际数量。列出能先交付什么、问题由谁用哪张原件裁决及补齐后怎么验。AI 维护文件和配置，项目经理负责找证据并协调判断。
+下载带外层目录的安装包，解压后将整个 `ai-data-delivery` 目录放到宿主指定的技能目录。若宿主要求 ZIP 根目录直接包含 `SKILL.md`，请选文件名以 `_community.zip` 结尾的包。两份内容一致，任选其一。进入与 `SKILL.md` 同级的目录，用 Python 3.10 或更高版本运行。
 
-按[现场交付](references/commissioning.md)建立可执行本体，按[来源核对](references/trust.md)从独立的登记或审计材料核验业务原件。主来源失效可另验备用原件，可信材料冲突要停下。用户通过宿主的 field ask 获取授权结果。用[口语建模](references/language.md)让模型提出词义与反例，程序逐项核对原话。问法变化用 field teach 留下依据与正反例，经新授权沿用已验计算。口径变化按生效月更新，保留旧包。
+```bash
+python -X utf8 examples/ontology/demo.py
+```
 
-**一次接手，多期复验。** 用 [批量交接与回归](references/delivery.md) 接收已确认原件，调用 brief 一次查多期答案、业务依据、旧退回与更正范围。交付自动保存回归用例，regress 可离线复验。
+假设同一班组连续三个月各报 11 小时，常规上限为 8 小时，二月临时放宽到 9 小时。运行时会在临时目录构建、交付并重新读取本体，直接调用本地查询函数，使用合成记录。无需安装第三方依赖、启动服务器或提供模型密钥。
 
-历史口径与换人交接见[按期回查和退回记忆](references/history.md)。先用中文问题定位规则，区分首次交付与追溯重述，按依据复查曾退回的修复。用[独立核对](references/assure.md)验证分组、消费授权与留出题。
+| 看输出中的哪一项 | 应该看到什么 |
+| --- | --- |
+| `rows` | 一至三月核定 8、9、8 小时，原始工时各 11 小时 |
+| `citations` | 只有二月同时引用常规依据和临时条款 |
+| `receipt_after_withdrawal` | 撤下临时条款后，原三个月的回执被阻止复用 |
+| `still_available` | 一月和三月仍可单独查询，分别为 8 小时 |
 
-接手者无需调阅上个会话。[交接与更正](references/objects.md) 从带指纹的交付物恢复历史口径、版本和证据，新增一条关联只写一条。未变对象复用已核验的计算逻辑，重新发布前逐期验证。审核页先展示需要决定的差异。
+可以让 Agent 从这样一个任务开始。
 
-[从企业原件到可执行月结](references/objects.md) 直接绑定建表语句、字段字典及已确认的规则行。FDE 只改受影响的对象或交付变更行。业务审核页把拟修复值、来件、影响端和排除项放在一起，批准后单独生成修复副本。
+> 用我授权的表结构、指标说明和两条样本建立业务本体。请列出哪几条关系还需要业务确认，用一笔能区分两种口径的记录复算，并告诉接手人哪些结果可以直接查询。
 
-用[语义对象](references/objects.md)定义数据来源、关系、时间和计费公式，编译器生成查询。业务更正只需修改对象属性。异常自动生成经历史复算的[待审批修复单](references/close.md)，核准后在新副本恢复。
+## 按当前任务开始
 
-[首建与纠正速查](references/quick.md) · 用行号绑定原文，按节点取回定义，只改发生变化的 SQL 片段。遇到历史错账，比较上期快照，在内存副本逐字段回放，查到对象主键、结果差异、依赖路径和实际变化的下游。
+| 你手上有什么 | 从哪里开始 |
+| --- | --- |
+| 表不齐、说法相互矛盾 | [现场诊断](references/survey.md)定位缺列、归属和时点。用[独立来源](references/trust.md)核对原始凭证，区分取不到和取到反证。 |
+| 目录、业务知识和授权数据 | 用[可组合本体](references/relations.md)定义对象、关系、业务键和生效期。[检查关联粒度](references/grain.md)后发布只读查询服务。 |
+| 不同部门都引用同一份数据 | 找到[原始事件记录](references/event-anchor.md)，核对[定案时间与反证](references/finality.md)，再按[现场交付](references/commissioning.md)配置允许回答的范围。 |
+| 工作台收到多目标提问 | [分项核对授权和证据](references/portal.md)。换问法时保留[正反例](references/language.md)，避免把措辞变化当作口径调整。 |
+| 一次业务纠正或退回 | [登记业务判例](references/memory.md)，按[交付与回归](references/delivery.md)重放新旧口径，核查[历史结果](references/history.md)和[独立对照](references/assure.md)。 |
+| 交接月结任务 | 用[对象编译](references/objects.md)维护规则和受影响的依赖，用[审核单](references/close.md)定位差异。[月结](references/flow.md)可换快照复算，旧节点作业见[快速指引](references/quick.md)。可运行 `python examples/relational/demo.py` 查看称重示例。 |
+| 访谈记录和 DDL | 通过[批量采集](references/capture.md)保留来源，按需要[离线复算](references/replay.md)或继续下方操作。 |
 
-**让常规月结离开聊天窗口。** 通过 [离线月结程序](references/close.md) 保留外部核对样例，检查历史漂移，按月应用更正，仅通知实际变化的下游。适用于受信 SQLite 累计快照。
-
-**换人后继续月结。** 可信交付中的 [接手说明与月结命令](references/flow.md) 让接手者用 `python run.py cycle` 复算历史、核对独立结账数并处理本月更正。新结果另存，差异留痕。
-
-**把一条有依据的业务规则用于计算、影响分析和下次交接。** 对已授权的 SQLite 月报，用 [多表本体](references/flow.md) 绑定源字段与有向角色。更正时自动重算新旧规则，保护旧月份、核对正反例，并输出逐笔差异。新同事可直接带模型和通用执行器换月。需要先看效果，可在解压目录运行 `python examples/relational/demo.py`。仅需 Python 3.10+ 标准库，使用临时合成称重数据。
-
-[FDE 现场批量建模](references/capture.md) · [保存纠正、离线复算与核对旧结果](references/replay.md) · [材料修订与复核](references/m1-m2-contract.md)
-
-[English](README.md) · [发布记录](https://github.com/franklinxkk/ai-data-delivery/releases) · [安全说明](SECURITY.zh-CN.md)
+**从旧版本升级**　保留原运行包与快照。已发布的服务不会随安装自动更新。由 relations/1 迁移到 relations/2 时，复核凭证业务键、单号是否每月重置、收件截止日和生效依据，重新构建、核验、交付并由宿主授权。[迁移与调用示例](references/relations.md)
 
 ## 导入结构，读取第一份模型
 
-解压 ZIP，进入含有 `requirements.txt` 和 `scripts/` 的目录，使用 Python 3.10 或更高版本。Windows 可将 `python` 换成 `py -3` 或虚拟环境内的 Python。首次使用先安装指定版本的依赖。
+以下操作需要完整依赖。请在 Skill 根目录使用同一 Python 环境执行。Windows 也可用 `py -3` 或虚拟环境内的 Python。首次使用先安装固定版本的依赖。
 
 ```bash
 python -m pip install -r requirements.txt

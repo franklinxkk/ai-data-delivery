@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.21.2
+
+- Add a community ZIP with `SKILL.md` at the root alongside the folder-based installer. Both layouts use the same payload and build manifest. The packaging allowlist now names each workbench asset.
+- Add an offline ontology handoff demo that checks a temporary monthly exception, source withdrawal, receipt invalidation and continued access to unaffected months.
+- Refresh the English and Chinese entry points, add the project logo, fix documentation links and clarify when the optional local API needs `ONTOLOGY_TOKEN`.
+- Keep the relations/2 format, calculation rules and host authorization behavior from 0.21.1.
+
+### 中文
+
+- 新增社区上传包，根目录直接包含 `SKILL.md`，同时保留带外层目录的安装包。两包文件和构建清单一致，工作台静态资源逐项列入打包清单。
+- 增加离线本体交接示例，演示按月生效的临时口径、知识下架、旧回执失效和未受影响月份的继续查询。
+- 更新中英文使用入口和项目标志，修正失效链接，注明本地只读 API 何时需要 `ONTOLOGY_TOKEN`。
+- 沿用 0.21.1 的 relations/2 格式、计算规则和宿主授权方式。
+
 ## 0.21.1
 
 - Compare winning receipt revisions across business months. A conflicting event date or parent reference now blocks the affected results even without a monthly control total.

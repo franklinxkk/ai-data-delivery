@@ -1,42 +1,51 @@
-# AI Data Delivery · 0.21.1
+<img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-For data-platform and knowledge exports, use [composable relations](references/relations.md). Map business objects, preserve pre-adjustment amounts and expose dated, reusable grains to an independent Agent through a read-only API. Review grants separately. Declare evidence keys, versions, business values and calendar before publishing versioned inputs. Confirm whether identifiers restart each month. Use conflicts=isolate for local holds. Bound temporary rules with until. Verify [grain and coverage](references/grain.md) and validate each monthly evidence receipt before displaying cached answers.
+# AI Data Delivery · 0.21.2
 
-**Upgrading from an earlier release?** Keep the old runtime and snapshot. For published relations, review receipt keys and cutoff dates, then rebuild, test, deliver and renew the host grant. Existing deployments retain their original behavior. [Migration and query examples](references/relations.md)
+[简体中文](README.zh-CN.md) · [Download](https://github.com/franklinxkk/ai-data-delivery/releases/tag/v0.21.2) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
-If copies can share an error, identify the original event recorder and set up [event checks](references/event-anchor.md). For variable calendars, independent retrieval, catalog binding and multiple goals use the [host bridge](references/portal.md). Ask who holds the original. Distinguish a failed lookup from contradictory evidence.
+**Give the next Agent the calculation, the evidence and the conditions that make an answer unsafe to reuse.**
 
-[Check decision readiness and independent records](references/finality.md) and [replay a correction after handoff](references/memory.md).
+AI Data Delivery helps FDEs, project managers and data teams turn schemas, interviews and policies into an executable business ontology. When a rule changes, trace the affected periods and hand off a read-only query interface that works without the original chat.
 
-**Walk into a customer site with incomplete or conflicting records.** Start with the [field survey](references/survey.md). Identify the decision, ask for a record that separates the interpretations and measure missing or ambiguous alternative matches. Explain which tasks can proceed, who can resolve each gap, and how to recheck it. The assistant owns the configuration.
+## Try a handoff
 
-[Build a field package](references/commissioning.md) and [verify upstream paths](references/trust.md) against separately obtained evidence. A qualified reserve can replace an untrustworthy source. Conflicting verified records stop that capability. Serve approved results through field ask. Have the model propose [controlled wording](references/language.md) and counterexamples. Use field teach for an approved new phrase without recomputing a verified value. Keep calculation amendments and their effective dates separate.
+Extract the installer and place the entire `ai-data-delivery` folder in your host’s skills directory. If the host expects `SKILL.md` at the root of a ZIP, choose the file ending in `_community.zip`. Both layouts have the same contents. From the folder containing `SKILL.md`, run this with Python 3.10 or later.
 
-**One handoff, reusable evidence.** Use [delivery](references/delivery.md) to accept reviewed inputs. Run brief once for multiple questions, dated answers, refusals and amendments. Each delivery carries replayable cases. Use regress to test them offline.
+```bash
+python -X utf8 examples/ontology/demo.py
+```
 
-For Chinese handoff questions, dated receipts and rejected proposals use [history](references/history.md). Check an independent rollup, a consumer grant or held-out answers with [assure](references/assure.md).
+A team logs 11 hours in each of three months. The regular cap is 8 hours. An exception raises it to 9 for February only. The demo builds, delivers and reopens a model in a temporary directory, then calls its query functions locally with synthetic data. It needs no third-party dependencies, running server or model key.
 
-[Resume a handoff](references/objects.md) from a published receipt without chat history. Amend individual joins and formulas, reuse verified compiled objects, and verify periods before release. Review the proposed differences first and expand the evidence on demand.
+| Output | Expected result |
+| --- | --- |
+| `rows` | 11 recorded hours each month, with 8, 9 and 8 credited |
+| `citations` | Only February cites both the regular terms and the exception |
+| `receipt_after_withdrawal` | Withdrawing the exception blocks reuse of the three-month receipt |
+| `still_available` | January and March can still be queried separately at 8 hours each |
 
-[Monthly delivery](references/objects.md) now binds DDL, field labels and reviewed rule rows. Preview selected definitions, pack a change sheet directly, and give the owner a local approval page with old and proposed values, exclusions and downstream effects.
+Try this request with your Agent.
 
-Compile [semantic objects](references/objects.md) into queries. Amend a property and recheck the affected outputs. Generate a [reviewable ticket](references/close.md) with historical replay and restore to a new copy after approval.
+> Build an ontology from my approved schema, metric notes and two sample records. Identify relationships that still need business confirmation. Recalculate a case where the competing definitions disagree and show which results the next Agent can query.
 
-[Quick start](references/quick.md) · Bind a source line, fetch selected rules and edit a single SQL fragment. Compare a trusted prior snapshot and replay one field at a time in memory to locate affected objects, output paths and consumers.
+## Choose a starting point
 
-**Run routine monthly closes without model calls.** [Pack a local SQLite job](references/close.md) with independent controls, historical checks, incremental corrections and change-only dispatch for multiple consumers.
+| What you have | Where to start |
+| --- | --- |
+| Missing data or conflicting accounts | [Survey the site](references/survey.md) for missing fields, ownership and dates. Check [independent sources](references/trust.md) and distinguish failed retrieval from contradictory evidence. |
+| Catalog, business knowledge and approved rows | Define [business relations](references/relations.md), keys and effective dates. Check [grain and coverage](references/grain.md) before exposing a read-only query service. |
+| Several teams reporting from one source | Locate the [original event](references/event-anchor.md). Check [finality and counterevidence](references/finality.md) and [commission the approved capabilities](references/commissioning.md). |
+| A multi-part workbench question | Check [each goal and grant](references/portal.md). Retain [positive and negative examples](references/language.md) of wording changes. |
+| An approved correction or a rejected proposal | Keep a [decision example](references/memory.md), [replay both definitions](references/delivery.md) and compare [historical results](references/history.md) with [independent controls](references/assure.md). |
+| A monthly close to hand off | Compile [semantic objects](references/objects.md), inspect [review tickets](references/close.md) and run the [monthly cycle](references/flow.md). See the [earlier node workflow](references/quick.md) or run `python examples/relational/demo.py` for a weighing example. |
+| Interviews and DDL | [Capture sources in bulk](references/capture.md), [replay offline](references/replay.md) or follow the import below. |
 
-**Continue a monthly close across handoffs.** Use `python run.py cycle` on a trusted [portable delivery](references/flow.md) to replay history on the new snapshot, reconcile independent totals, apply corrections and deliver a fresh directory.
-
-**Compute from the same rules you correct and hand off.** For authorized SQLite monthly reports, [bind rules to actual fields](references/flow.md), compare both versions, protect unaffected months, and send the model with a reusable runner. Try `python examples/relational/demo.py` with Python 3.10+ and the standard library. It uses temporary synthetic weighing data.
-
-**Build a semantic model from schemas and business evidence. When a rule changes, the next Agent can trace which conclusions to revisit offline.**
-
-[简体中文](README.zh-CN.md) · [Releases](https://github.com/franklinxkk/ai-data-delivery/releases) · [Security](SECURITY.md)
+**Upgrading an existing deployment**　Keep the old runtime and snapshot. Installing this skill does not update standalone deployments. For relations/1 to relations/2, review receipt keys, monthly ID reuse, cutoffs and effective sources. Rebuild, verify, deliver and renew the host grant. [Migration and query examples](references/relations.md)
 
 ## Import a schema and read the result
 
-Extract the ZIP and enter the directory containing `requirements.txt` and `scripts/`. Use Python 3.10 or later. On Windows you can substitute `py -3` or your virtual environment's Python. Install the pinned dependencies once.
+The following tools use the full dependencies. Install the pinned versions once, using the same Python environment from the skill directory. On Windows you can use `py -3` or your virtual environment's Python.
 
 ```bash
 python -m pip install -r requirements.txt
