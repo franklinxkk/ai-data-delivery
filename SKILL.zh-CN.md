@@ -4,7 +4,7 @@ description: 用建表 SQL、库表目录、业务资料和访谈建立有依据
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.17.0
+  version: 0.18.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -15,6 +15,8 @@ metadata:
 ---
 
 # AI Data Delivery
+
+从底座目录接入、异议期每月不同、原件可能同源或工作台一次问多项时，使用[取件、日历、发布与分项问答](references/portal.md)。先确定独立持有人，取件失败与取得反证要分开处理。
 
 先弄清哪一笔记录会让大家都相信的结论反转。查实际履约对方或独立保管人，核实是否可能重开、何时定案。按[定案与反证](references/finality.md)将证据条件写入能力，按[业务判例](references/memory.md)保留已裁决的差异，用同一组输入实跑两个口径。
 

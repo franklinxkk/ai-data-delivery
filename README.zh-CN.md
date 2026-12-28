@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.17.0
+# AI Data Delivery · 0.18.0
+
+从底座目录接入、异议期每月不同、原件可能同源或工作台一次问多项时，使用[取件、日历、发布与分项问答](references/portal.md)。先确定独立持有人，取件失败与取得反证要分开处理。
 
 [区分数据到齐、业务定案与独立原件](references/finality.md)，用[业务判例](references/memory.md)让接手人重放业务纠正。
 

@@ -96,6 +96,8 @@ class _Trial(sqlite3.Connection):
 
 def _verify(card, d, expected):
     from field import lineage
+    from field_recheck import dated
+    card = dated(card,d["month"])
     q = flow.identifier
     with closing(sqlite3.connect(":memory:", cached_statements=0, factory=_Trial)) as db:
         db.execute("pragma trusted_schema=off")

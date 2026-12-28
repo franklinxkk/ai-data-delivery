@@ -4,7 +4,7 @@ description: Build source-linked enterprise ontologies from schema and interview
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.17.0
+  version: 0.18.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -15,6 +15,8 @@ metadata:
 ---
 
 # AI Data Delivery
+
+For variable calendars, independent retrieval, catalog binding and multiple goals use the [host bridge](references/portal.md). Ask who holds the original. Distinguish a failed lookup from contradictory evidence.
 
 Look for a record that could overturn consensus. Ask the other party for independently held originals and identify when pending decisions become final. Configure [closure and outside checks](references/finality.md) for affected capabilities. Preserve [decision examples](references/memory.md) that distinguish the rejected rule from the adopted one. Replay both before handoff.
 

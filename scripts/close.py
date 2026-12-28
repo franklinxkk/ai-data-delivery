@@ -32,11 +32,13 @@ import field_words
 import field_trust
 import field_memory
 import field_finality
+import field_recheck
+import field_portal
 import ingest_ddl
 import csv
 
 SUPPORT = (concepts,tickets,business,review_card,ingest_ddl,handoff,timeline,regressions,briefing,intake,
-           field,field_assets,field_intent,field_evidence,field_survey,field_review,field_words,field_trust,field_memory,field_finality)
+           field,field_assets,field_intent,field_evidence,field_survey,field_review,field_words,field_trust,field_memory,field_finality,field_recheck,field_portal)
 from flow import require, read, write, ledger_hash, fingerprint, file_hash, encode
 
 ROOT = Path(__file__).resolve().parent

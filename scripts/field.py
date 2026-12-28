@@ -13,6 +13,8 @@ import field_words
 import field_review
 import field_memory
 import field_finality
+import field_recheck
+import field_portal
 import field_survey
 import field_evidence
 import field_intent
@@ -87,7 +89,7 @@ def build(host,task,base,prior=None):
     rows=copy.deepcopy(prior['cards']) if prior else []
     impact=[]
     for raw in task['cards']:
-        shape(raw,'id revision since until unit terms patterns grammar exclude assets model examples basis replaces closure witness decisions',
+        shape(raw,'id revision since until unit terms patterns grammar exclude assets model examples basis replaces closure witness decisions calendar recheck',
               'id revision since assets model examples basis','capability')
         card=copy.deepcopy(raw)
         key,rev=card['id'],card['revision']
@@ -117,6 +119,7 @@ def build(host,task,base,prior=None):
                 require(f.names(t.get(k,[])) and len(set(t.get(k,[])))==len(t.get(k,[])),f'{name}: invalid {k}')
             require(t['key'] and not field_assets._contract_error(t),f'{name}: invalid asset rule')
         require(any(t.get('compare') for t in assets.values()),'at least one independent transaction comparison required')
+        field_recheck.validate(card,mode)
         spec=card.pop('model')
         for table,rule in assets.items():
             for col,days in rule.get('lag_days',{}).items():
@@ -217,6 +220,7 @@ def run_one(host,package,folder,request,*,internal_id=None,baseline=None):
     sha=file_hash(dbfile)
     if receipt.get('snapshot')!=sha or any(Path(str(dbfile)+x).exists() for x in ('-wal','-journal')):
         return stop('snapshot','快照与批次指纹不符或快照未封存','提供一致的离线快照与对应回执。')
+    card=field_recheck.dated(card,month)
     contract=card['assets']
     db=f.connection(dbfile)
     try:
@@ -241,6 +245,13 @@ def run_one(host,package,folder,request,*,internal_id=None,baseline=None):
             meta['checks']=attempts
             if issues:return dict(status='HOLD',issues=issues,dependencies=graph,**meta)
             meta['channel'],proof=picked
+            if 'recheck' in card:
+                for ref in (x for seq in graph.values() for x in seq if x.startswith('@') and '.' in x):
+                    table,column=ref[1:].split('.',1)
+                    require(column in contract[table]['key']+contract[table]['compare'],ref+': include in independent check')
+                confirmed,issues=field_recheck.inspect(folder,project,batch,month,sha,card,db,report,attempts)
+                if issues:return dict(status='HOLD',issues=issues,dependencies=graph,**meta)
+                meta['confirmed']=confirmed
         else:
             proof=read(folder/'proof.json').get(card['id'])
             if not isinstance(proof,dict):return stop('proof','本项缺少业务原件','请提供该口径当期独立核对材料。')
@@ -269,7 +280,7 @@ def certify(host,root,folder,month,dest,baseline=None):
     require(cards,'no definition in effect')
     receipt=read(folder/'receipt.json')
     batch=receipt['batch']
-    snap={p:file_hash(folder/p) if (folder/p).is_file() else None for p in ('receipt.json','ledger.db','proof.json','reserve.json','trace.json','closure.json','witness.json')}
+    snap={p:file_hash(folder/p) if (folder/p).is_file() else None for p in ('receipt.json','ledger.db','proof.json','reserve.json','trace.json','closure.json','witness.json','originals.json')}
     states={};internal={}
     for name,c in cards.items():
         # No user question during batch acceptance. The semantic definition itself is the subject.
@@ -278,6 +289,7 @@ def certify(host,root,folder,month,dest,baseline=None):
         if r['status']=='OK':
             states[name]={k:r[k] for k in ('value','revision','binding','status','basis','profile','channel')}
             if 'seal' in r:states[name]['seal']=r['seal']
+            if 'confirmed' in r:states[name]['confirmed']=r['confirmed']
         else:
             states[name]=dict(status=r['status'],code=r['issues'][0]['code'])
     for p,digest in snap.items():
@@ -331,6 +343,8 @@ def answer(package,release,grant,request):
         seals=grant.get('seals')
         if not isinstance(seals,dict) or not data.get('seal') or seals.get(k)!=data['seal']:
             return dict(status='HOLD',reason='结案状态尚未复查或已变化，请重新核准本期结果')
+    if not field_recheck.current(cards[k],data,grant):
+        return dict(status='HOLD',reason='原始凭据当前不可核实或已撤回，请重新取件')
     require(data['basis'] in ('direct','calibrated'),'unknown evidence basis')
     if package['assurance']=='legacy' and data['basis']=='calibrated' and not independent(grant,k):
         return dict(status='HOLD',reason='本期缺少可独立核对的来源，请数据负责人核实上游依赖或提供独立汇总')
@@ -342,7 +356,8 @@ def cli(host,argv):
     p=argparse.ArgumentParser(prog='close.py field',allow_abbrev=False)
     sub=p.add_subparsers(dest='action',required=True)
     for action,flags in [('survey','file batch'),('teach','file prior dest'),('pack','file dest'),('run','app batch request'),('certify','app batch month dest'),
-                         ('ask','app release grant request'),('inspect','app')]:
+                         ('ask','app release grant request'),('dispatch','app release grant request'),
+                         ('orders','app batch month'),('portal','app month file'),('inspect','app')]:
         item=sub.add_parser(action,allow_abbrev=False)
         for flag in flags.split():
             item.add_argument('--'+flag,required=True,type=str if flag=='month' else Path)
@@ -354,6 +369,13 @@ def cli(host,argv):
     baseline=host.pinned(a.baseline/'release.json') if getattr(a,'baseline',None) else None
     if a.action=='certify':return certify(host,a.app,a.batch,a.month,a.dest,baseline)
     package=load(host,a.app)
+    if a.action=='portal':
+        return field_portal.projection(package,active(package,a.month),a.month,read(a.file))
+    if a.action=='orders':
+        rc=read(a.batch/'receipt.json')
+        require(rc['project']==package['project'] and rc['snapshot']==file_hash(a.batch/'ledger.db'),'wrong snapshot')
+        return [ticket for card in active(package,a.month).values() if card['binding']==rc['approved'].get(card['id'])
+                for ticket in field_recheck.orders(rc['project'],rc['batch'],a.month,rc['snapshot'],card)]
     if a.action=='inspect':
         return dict(project=package['project'],assurance=package['assurance'],revision=package['revision'],impact=package['impact'],
                     examples=review_examples(package),decisions=field_memory.replay(package),bindings={r['id']+'@'+r['revision']:r['binding'] for r in package['cards']})
@@ -361,12 +383,15 @@ def cli(host,argv):
     single=isinstance(request,dict)
     items=[request] if single else request
     require(isinstance(items,list) and items,'nonempty request list required')
-    if a.action=='ask':
+    if a.action in ('ask','dispatch'):
         release=host.pinned(a.release/'release.json')
         grant=read(a.grant)
         out=[]
         for q in items:
-            try:out.append(answer(package,release,grant,q))
+            try:
+                if a.action=='dispatch':
+                    out.append(field_portal.dispatch(package,release,grant,q,active,answer))
+                else:out.append(answer(package,release,grant,q))
             except (KeyError,TypeError,ValueError,IndexError):
                 out.append(dict(status='HOLD',reason='核对当期交付、请求范围和当前授权'))
     else:out=[evaluate(host,package,a.batch,q,baseline=baseline) for q in items]

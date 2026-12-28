@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0
+
+- Bind per-month dispute deadlines to source coverage, closure, calculation and decision replay.
+- Generate scoped requests for independent originals, check complete rows and require live host confirmation on reads.
+- Validate catalog mappings and handle separately interpreted goals against published capabilities.
+- Rebuild portable applications and renew host approvals. Original receipt checks and calendars require explicit registration.
+
 ## 0.17.0
 
 - Check the decision office's closure and recheck current authority on reads, independently of table arrival.

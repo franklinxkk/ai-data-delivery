@@ -1,4 +1,6 @@
-# AI Data Delivery · 0.17.0
+# AI Data Delivery · 0.18.0
+
+For variable calendars, independent retrieval, catalog binding and multiple goals use the [host bridge](references/portal.md). Ask who holds the original. Distinguish a failed lookup from contradictory evidence.
 
 [Check decision readiness and independent records](references/finality.md) and [replay a correction after handoff](references/memory.md).
 
