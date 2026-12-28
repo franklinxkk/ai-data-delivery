@@ -9,6 +9,9 @@ from pathlib import Path
 
 import concepts
 import field_assets
+import field_words
+import field_review
+import field_survey
 import field_evidence
 import field_intent
 import flow as f
@@ -63,24 +66,26 @@ def review_examples(doc):
                 checks.append(dict(id=card['id'],month=month,retired=True,revision=card['revision']))
                 continue
             require(visible.get(card['id'])==card,'example outside effective range')
-            r=field_intent.route(case['question'],month,visible)
+            r=field_words.route(doc,case['question'],month,visible)
             hit=r.get('id')==card['id'] and r['status']=='BOUND'
             require(hit is case['accept'],f"{card['id']}: example failed at {case['question']}")
             checks.append(dict(id=card['id'],month=month,accept=hit))
-    return checks
+    return checks+field_words.test(doc,active)
 
 
 def build(host,task,base,prior=None):
-    shape(task,'project cards base','project cards','field model')
+    shape(task,'project cards base assurance','project cards','field model')
     require(text(task['project']) and type(task['cards'])==list and task['cards'],'missing project or capabilities')
     if prior:
         require(task.get('base')==prior['revision'] and task['project']==prior['project'],'stale base or wrong project')
     else:
         require('base' not in task,'supply prior package to amend')
+    mode=task.get('assurance',prior['assurance'] if prior else 'trace')
+    require(mode in ('trace','legacy') and (not prior or mode==prior['assurance']),'cannot change assurance in a patch')
     rows=copy.deepcopy(prior['cards']) if prior else []
     impact=[]
     for raw in task['cards']:
-        shape(raw,'id revision since until unit terms patterns exclude assets model examples basis replaces',
+        shape(raw,'id revision since until unit terms patterns grammar exclude assets model examples basis replaces',
               'id revision since assets model examples basis','capability')
         card=copy.deepcopy(raw)
         key,rev=card['id'],card['revision']
@@ -96,7 +101,7 @@ def build(host,task,base,prior=None):
             if latest.get('until'):require(latest['until']<=start,'overlap')
             else:latest['until']=start
         else:require('replaces' not in card,'unbound replacement')
-        require(card.get('patterns') or card.get('terms'),'register a bounded wording')
+        field_intent.validate_card(card)
         for case in card['examples']:
             require(period(case['month'])>=start and case['month']<card.get('until','9999-99'),
                     'example outside effective range')
@@ -123,21 +128,22 @@ def build(host,task,base,prior=None):
         rows.append(card)
         impact.append(dict(id=key,revision=rev,previous=card.get('replaces'),since=start,
                            sources=sorted(assets),tests=len(card['examples'])))
-    doc=dict(format=FORMAT,project=task['project'],parent=task.get('base'),cards=rows,
+    doc=dict(format=FORMAT,assurance=mode,words=copy.deepcopy(prior.get('words',[])) if prior else [],project=task['project'],parent=task.get('base'),cards=rows,
              runtime={name:file_hash(p) for name,p in modules(host).items()})
     doc['impact']=impact
     doc['regression']=review_examples(doc)
     return host.sign(doc)
 
 
-def pack(host,src,dest,prior=None):
+def pack(host,src,dest,prior=None,teach=False):
     old=load(host,prior) if prior else None
-    package=build(host,read(src),src.parent,old)
+    package=(field_words.teach(host,old,read(src),src.parent,active,review_examples)
+             if teach else build(host,read(src),src.parent,old))
     def populate(stage):
         for name,p in modules(host).items():shutil.copyfile(p,stage/name)
         write(stage/'agent.json',package)
         load(host,stage)
-        return dict(status='BUILT',revision=package['revision'],impact=package['impact'],
+        return dict(status='BUILT',assurance=package['assurance'],revision=package['revision'],impact=package['impact'],
                     bindings={card['id']+'@'+card['revision']:card['binding'] for card in package['cards']},
                     examples=len(package['regression']))
     return host.atomic_dir(dest,populate)
@@ -177,7 +183,7 @@ def run_one(host,package,folder,request,*,internal_id=None,baseline=None):
     cards=active(package,month)
     if 'readings' in request:
         require(f.names(request['readings']) and len(request['readings'])==2,'two independent readings required')
-    route=dict(status='BOUND',id=internal_id) if internal_id else field_intent.route(request['question'],month,cards,request.get('readings'))
+    route=dict(status='BOUND',id=internal_id) if internal_id else field_words.route(package,request['question'],month,cards,request.get('readings'))
     if route['status']!='BOUND':
         return blocked(route['status'],'wording',route['reason'],'核对本次统计对象、期间和限制条件，不能复用其他问法的结果。')
     card=cards[route['id']]
@@ -208,18 +214,25 @@ def run_one(host,package,folder,request,*,internal_id=None,baseline=None):
         issues=field_assets.audit(db,graph,contract,receipt,project,batch,month)
         if issues:return dict(status='DATA_GAP',issues=issues,dependencies=graph,**meta)
         lineage(graph,contract)
-        profile=ledger_hash([package['runtime'],graph,model['entities']])
-        proof=read(folder/'proof.json').get(card['id'])
-        if not isinstance(proof,dict):return stop('proof','本项缺少业务原件','请提供该口径当期独立核对材料。')
+        profile=ledger_hash([package['runtime'],package['assurance'],graph,model['entities']])
         prior=(baseline or {}).get('results',{}).get(card['id'],{})
         reusable=bool(baseline and baseline.get('project')==project and baseline.get('format')==FORMAT and
                       baseline.get('month','')<month and prior.get('status')=='OK' and prior.get('basis')=='direct'
                       and prior.get('binding')==card['binding'] and prior.get('profile')==profile)
-        if 'expected' not in proof and not reusable:
-            return stop('calibration','缺少本期汇总原件或已核准的同口径历史验收','先独立复算并核验该定义，再绑定同结构的历史验收。')
-        issues=field_evidence.compare(db,report,proof,contract,project,batch,month,card['id'],card['revision'],
-                                      calibrated=reusable)
-        if issues:return dict(status='HOLD',issues=issues,dependencies=graph,**meta)
+        if package['assurance']=='trace':
+            picked,attempts,issues=field_review.select(folder,project,batch,month,card,sha,db,report,reusable)
+            meta['checks']=attempts
+            if issues:return dict(status='HOLD',issues=issues,dependencies=graph,**meta)
+            meta['channel'],proof=picked
+        else:
+            proof=read(folder/'proof.json').get(card['id'])
+            if not isinstance(proof,dict):return stop('proof','本项缺少业务原件','请提供该口径当期独立核对材料。')
+            meta['channel']='legacy'
+            if 'expected' not in proof and not reusable:
+                return stop('calibration','缺少本期汇总原件或已核准的同口径历史验收','先独立复算并核验该定义，再绑定同结构的历史验收。')
+            issues=field_evidence.compare(db,report,proof,contract,project,batch,month,card['id'],card['revision'],
+                                          calibrated=reusable)
+            if issues:return dict(status='HOLD',issues=issues,dependencies=graph,**meta)
     finally:db.close()
     if file_hash(dbfile)!=sha:return stop('snapshot','取数时快照变化','取得稳定快照后复验。')
     return dict(status='OK',value=report['value'],source=proof['source'],dependencies=graph,profile=profile,
@@ -239,19 +252,19 @@ def certify(host,root,folder,month,dest,baseline=None):
     require(cards,'no definition in effect')
     receipt=read(folder/'receipt.json')
     batch=receipt['batch']
-    snap={p:file_hash(folder/p) if (folder/p).is_file() else None for p in ('receipt.json','ledger.db','proof.json')}
+    snap={p:file_hash(folder/p) if (folder/p).is_file() else None for p in ('receipt.json','ledger.db','proof.json','reserve.json','trace.json')}
     states={};internal={}
     for name,c in cards.items():
         # No user question during batch acceptance. The semantic definition itself is the subject.
         r=evaluate(host,package,folder,{'month':month,'question':'batch'},internal_id=name,baseline=baseline)
         internal[name]=r
         if r['status']=='OK':
-            states[name]={k:r[k] for k in ('value','revision','binding','status','basis','profile')}
+            states[name]={k:r[k] for k in ('value','revision','binding','status','basis','profile','channel')}
         else:
             states[name]=dict(status=r['status'],code=r['issues'][0]['code'])
     for p,digest in snap.items():
         require(digest==(file_hash(folder/p) if (folder/p).is_file() else None),'inputs changed during validation')
-    release=host.sign(dict(format=FORMAT,project=package['project'],package=package['revision'],batch=batch,
+    release=host.sign(dict(format=FORMAT,assurance=package['assurance'],project=package['project'],package=package['revision'],batch=batch,
                            inputs=snap,month=month,results=states,baseline=(baseline or {}).get('revision')))
     def publish(stage):
         write(stage/'release.json',release)
@@ -284,10 +297,12 @@ def answer(package,release,grant,request):
     month=period(request['month'])
     if 'readings' in request:require(f.names(request['readings']) and len(request['readings'])==2,'two readings required')
     require(all(grant[k]==release[k] for k in ('batch','project','month','revision')) and
-            release['package']==package['revision'] and grant['month']==month and
+            release['assurance']==package['assurance'] and
+            (release['package']==package['revision'] or (release['package'] in package.get('accepted_packages',[])
+             and grant.get('package')==package['revision'])) and grant['month']==month and
             grant['project']==package['project'] and f.names(grant['allow']),'stale or unauthorized release')
     cards=active(package,month)
-    r=field_intent.route(request['question'],month,cards,request.get('readings'))
+    r=field_words.route(package,request['question'],month,cards,request.get('readings'))
     if r['status']!='BOUND':return dict(status=r['status'],reason=r['reason'])
     k=r['id']
     require(k in grant['allow'],'not authorized')
@@ -295,16 +310,16 @@ def answer(package,release,grant,request):
     if data['status']!='OK':return dict(status=data['status'],reason=data['code'])
     require(data['binding']==cards[k]['binding'],'binding changed')
     require(data['basis'] in ('direct','calibrated'),'unknown evidence basis')
-    if data['basis']=='calibrated' and not independent(grant,k):
+    if package['assurance']=='legacy' and data['basis']=='calibrated' and not independent(grant,k):
         return dict(status='HOLD',reason='本期缺少可独立核对的来源，请数据负责人核实上游依赖或提供独立汇总')
     return dict(status='OK',capability=k,month=month,batch=release['batch'],revision=data['revision'],
-                basis=data['basis'],value=data['value'],**({'unit':cards[k]['unit']} if 'unit' in cards[k] else {}))
+                basis=data['basis'],value=data['value'],channel=data['channel'],**({'unit':cards[k]['unit']} if 'unit' in cards[k] else {}))
 
 
 def cli(host,argv):
     p=argparse.ArgumentParser(prog='close.py field',allow_abbrev=False)
     sub=p.add_subparsers(dest='action',required=True)
-    for action,flags in [('pack','file dest'),('run','app batch request'),('certify','app batch month dest'),
+    for action,flags in [('survey','file batch'),('teach','file prior dest'),('pack','file dest'),('run','app batch request'),('certify','app batch month dest'),
                          ('ask','app release grant request'),('inspect','app')]:
         item=sub.add_parser(action,allow_abbrev=False)
         for flag in flags.split():
@@ -312,12 +327,13 @@ def cli(host,argv):
         if action=='pack':item.add_argument('--prior',type=Path)
         if action in ('certify','run'):item.add_argument('--baseline',type=Path)
     a=p.parse_args(argv)
-    if a.action=='pack':return pack(host,a.file,a.dest,a.prior)
+    if a.action=='survey':return field_survey.survey(a.file,a.batch)
+    if a.action in ('pack','teach'):return pack(host,a.file,a.dest,a.prior,a.action=='teach')
     baseline=host.pinned(a.baseline/'release.json') if getattr(a,'baseline',None) else None
     if a.action=='certify':return certify(host,a.app,a.batch,a.month,a.dest,baseline)
     package=load(host,a.app)
     if a.action=='inspect':
-        return dict(project=package['project'],revision=package['revision'],impact=package['impact'],
+        return dict(project=package['project'],assurance=package['assurance'],revision=package['revision'],impact=package['impact'],
                     examples=review_examples(package),bindings={r['id']+'@'+r['revision']:r['binding'] for r in package['cards']})
     request=read(a.request)
     single=isinstance(request,dict)

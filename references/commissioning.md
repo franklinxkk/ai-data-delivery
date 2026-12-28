@@ -2,6 +2,8 @@
 
 Use one bounded capability per decision. Pack the source rules, test each capability on a frozen batch, then expose only approved results through the host. The examples below are synthetic. The host must establish identity, independence, scope and freshness outside the model.
 
+先用[现场诊断](survey.md)实测缺口和替代映射。新项目按[证据核验与语言纠正](trust.md)取得两条采集路径及对应独立核查记录。
+
 ## 到场先确认一个任务
 
 问负责人“拿到结果要决定什么，错把未知当零会有什么后果”。写出主体、业务日期、归属、状态、排除项、粒度、单位、有效期和一个有分歧的实例。让业务人员指出哪份原始记录能裁决。两次解读及访谈都可能同错。保留冲突判断与依据，设计会让两种算法算出不同值的样本。没有裁决依据先停该项，主动提供仍可回答的范围。
@@ -28,8 +30,8 @@ Use one bounded capability per decision. Pack the source rules, test each capabi
 
 - 模型只公开 value。优先使用 objects，复杂关系可用经复核的 nodes。查询路径须绑定 :start 和 :end，读取至少一个登记时钟和一个对账字段。按实际读取登记所有表、列。求和用 sum amount，计数用 count。SQL 中空集的 SUM 可为 NULL，缺失不可当作合法零。编译和血缘检查无法证明过滤条件正确。
 - 每张表登记唯一非空键 key。required 与 clocks 非空，clocks 使用 ISO 日期。可选 links 形如 [{"fields":["org_id"],"to":"org","target":["id"]}]，必需的关联列也写入 required，目标须有独立的键约束。compare 是除键外的对账列，当前接受非空文本和有限数值，空值需先厘清业务含义。至少一张表提供逐笔核对。未核对列可能掩盖错误，关键状态、归属和金额均应覆盖。只绑定确实依赖的表。
-- 单值应登记 unit，例如元、万元、分。结果携带已登记单位。受控词组只消化与登记单位一致的“多少元”之类问法。额外单位不做换算。整句或别名本身带单位时需审核它与实际计算是否一致。升级到 0.15.2 需用源配置和原件重新编包、复核并取得新授权，旧发布仍按原环境归档。
-- terms 组间同时满足，组内任选一个，剩余文本只接受受控口语和单个月份。更严格可单独使用 patterns 如 ["{month}入账额是多少"]，{month} 可省略。两者同填则同时满足。exclude 拒绝指定片段。默认不推断新条件。每项至少一正一反，反例表示不得选中本项。
+- 单值应登记 unit，例如元、万元、分。结果携带已登记单位。受控词组只消化与登记单位一致的“多少元”之类问法。额外单位不做换算。整句或别名本身带单位时需审核它与实际计算是否一致。升级到 0.16.0 需用源配置和原件重新编包、复核并取得新授权，旧发布仍按原环境归档。
+- terms 组间同时满足，组内任选一个，剩余文本只接受受控口语和单个月份。更严格可单独使用 patterns 如 ["{month}入账额是多少"]，{month} 可省略。两者同填则同时满足。exclude 拒绝指定片段。默认不推断新条件。也可使用[业务词组](language.md)配置 grammar。每项至少一正一反，反例表示不得选中本项。
 
 ```sh
 python -B scripts/close.py field pack --file model.json --dest app
@@ -39,6 +41,8 @@ python -B scripts/close.py field inspect --app app
 BUILT 仅说明已编译。审阅原文、已编译模型、有效期、反例和影响范围后，由宿主把对应的 bindings["fees@r1"] 绑定到本批审批。不能把程序自己输出的摘要当作审批或签名。保留源材料与实际批准记录，客户之间不可混用。
 
 ## 分批验收
+
+下例还需单独提供 [trace.json](trust.md) 才能通过，缺失时只返回暂停。
 
 batch/ledger.db 是静态 SQLite 快照，例中 bills(id,posted,amount) 有一行。batch/receipt.json 和 batch/proof.json 分别如下。替换占位符，回执中的日期区间含起不含止。行数为整张快照表。覆盖必须来自上游确认，最后一笔日期无法证明到齐。
 
@@ -68,7 +72,7 @@ python -B scripts/close.py field ask --app app --release jan --grant grant.json 
 python -B scripts/close.py field pack --prior app --file patch.json --dest app2
 ```
 
-没有当期独立总数的 calibrated 项目，宿主还须从可追溯的真实采集记录提取台账和逐笔原件的全部关键上游标识，在同一份 grant 内增加如 `"origins":{"fees":{"ledger":["billing_erp","etl_a"],"proof":["bank_archive"]}}`。填的是独立采集链路的根来源及共享处理环节，不是文件名。不得让模型猜填。使用稳定 ASCII 标识（字母开头，后接字母、数字、下划线、短横线，最多 80 位），忽略大小写。缺失、未知或有任何重合均暂停这项。若无法确认，请取得直接独立汇总后重新验收。不同名称不能证明真实独立，谎报、遗漏共同源或同样的业务误判仍可产生错答。direct 的原件独立性仍由宿主核准。field run、certify 属内部验收，只有 field ask 执行这项用户侧授权。
+默认模式必须在批次目录提供 [trace.json](trust.md)。直接验收和后续复用均核对当前原件的完整上游。经受控渠道确证的备用材料放在 reserve.json。当主材料的可信度不够时可以换用备用件，可信原件相互矛盾时停下。旧版的两个来源标签不能满足此要求。
 
 仅 OK 可展示 value，附期间、批次、口径修订及核验方式。direct 有当期汇总和逐笔核验，calibrated 只有当期逐笔与历史校验依据。CLARIFY 仅核对影响结果的冲突，UNSUPPORTED 提示当前可查范围，HOLD 或 DATA_GAP 不得替换成零。现场排查可用 field run --app app --batch batch --request q.json，输出含内部证据，禁止作为用户入口。
 

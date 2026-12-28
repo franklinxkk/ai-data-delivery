@@ -1,8 +1,8 @@
 """Bind one controlled question to one active capability. No history or scoring.
 
-Callers supply only cards valid for this project and month. Prefer literal
-templates. The terms-only grammar covers named terms and short query phrases,
-not arbitrary natural language. Ticket independence must be established upstream.
+Callers supply only cards valid for this project and month. Literal templates
+stay exact. In a spoken question each span belongs to exactly one declared
+phrase, unit, date or query word. Ticket independence is established upstream.
 """
 import re
 import unicodedata
@@ -14,44 +14,138 @@ _DATE = re.compile(
     r"(?<!\d)(?:(\d{4})年)?(\d{1,2}|十[一二]?|[一二三四五六七八九])月份?"
     r"|(?<!\d)(\d{4})[-/](\d{1,2})(?!\d)"
 )
-# Only these words may remain after the named terms and date have been consumed.
-# A new business qualifier requires an explicit card, even if both readers agree.
-_FILLER = re.compile(
-    r"(?:请问|请|麻烦|帮我|帮忙|我想知道|我想看|查询|查一下|查下|查|看一下|看一看|看看|看下|看|"
-    r"给我|告诉我|显示|一共|总共|合计|到底|为|有|是|多少|的|呢|吗|呀|啊|[, ])*"
-)
+# Closed vocabulary. Object, scope, unit, comparison and business actions
+# must never be guessed from the project name or silently dropped.
+_REQUEST = (
+    "请问 请 麻烦 劳烦 帮我 帮忙 给我 告诉我 我想知道 我想看 我想问 我想了解 "
+    "我想问下 我想问一下 想知道 想问下 问一下 问下 查询 查一下 查一查 查下 查查 查 "
+    "帮查一下 帮查下 帮查 帮看一下 帮看下 帮看 "
+    "看一下 看一看 看下 看看 看 算一下 算一算 算下 算算 "
+    "统计一下 统计下 统计 显示 报一下 报下 说一下 说下 "
+    "一共 总共 合计 总计 共有 共 到底 为 有 是 的 了 呢 吗 呀 啊 吧 来着 ,"
+).split() + [" "]
+# A bare modal can change meaning, e.g. 能修好的 and 修好的.
+_REQUEST.extend(prefix + action for prefix in ("能", "能否", "能不能", "可以", "方便")
+                for action in ("帮我", "帮忙", "给我", "告诉我"))
 
 
 def _clean(value):
     if not isinstance(value, str):
-        raise ValueError
+        raise ValueError("名称、短语或单位须是非空文本")
     text = unicodedata.normalize("NFKC", value).strip().rstrip("?!。").strip()
     if not text:
-        raise ValueError
+        raise ValueError("名称、短语或单位不能留空")
     text = re.sub(r"(?<=[\u4e00-\u9fff])\s+|\s+(?=[\u4e00-\u9fff])", "", text)
     return re.sub(r"\s+", " ", text)
 
 
 def _words(values):
     if not isinstance(values, list) or not values:
-        raise ValueError
+        raise ValueError("请为每个词组或模板提供非空短语列表")
     return [_clean(word) for word in values]
 
 
 def _templates(patterns, month):
+    patterns = _words(patterns)
+    for pattern in patterns:
+        literal = pattern.replace("{month}", "", 1)
+        if not literal.strip() or "{" in literal or "}" in literal:
+            raise ValueError("整句模板只允许一个可选的 {month} 参数，须包含业务词")
+    if month is None:
+        return patterns
     year, mm = month.split("-")
     forms = {"", month, month.replace("-", "/")}
     for number in {mm, str(int(mm)), _NUMERALS[int(mm) - 1]}:
         for suffix in ("月", "月份"):
             forms.update((number + suffix, year + "年" + number + suffix))
-    allowed = set()
-    for pattern in _words(patterns):
-        literal = pattern.replace("{month}", "", 1)
-        if not literal.strip() or "{" in literal or "}" in literal:
-            raise ValueError
-        # No user-supplied regexes or formatting expressions.
-        allowed.update(_clean(pattern.replace("{month}", form)) for form in forms)
-    return allowed
+    # No user-supplied regexes or formatting expressions.
+    return {_clean(pattern.replace("{month}", form)) for pattern in patterns for form in forms}
+
+
+def _language(card, month):
+    if not isinstance(card, dict):
+        raise ValueError("请检查能力定义")
+    exclude = _words(card["exclude"]) if card.get("exclude", []) != [] else []
+    units = {_clean(card["unit"])} if "unit" in card else set()
+    if "grammar" not in card:
+        templates = _templates(card["patterns"], month) if "patterns" in card else None
+        groups = card.get("terms", [])
+        if not isinstance(groups, list) or (not groups and (templates is None or "terms" in card)):
+            raise ValueError("请登记非空的 terms、patterns 或 grammar")
+        return [_words(group) for group in groups], [], units, exclude, templates
+
+    grammar = card["grammar"]
+    if "patterns" in card or "terms" in card:
+        raise ValueError("grammar 不能与 terms 或 patterns 同时登记")
+    if not isinstance(grammar, dict) or set(grammar) - {"required", "optional", "units"}:
+        raise ValueError("grammar 仅支持 required、optional 和 units")
+    required, optional = grammar.get("required"), grammar.get("optional", {})
+    if not isinstance(required, dict) or not required or not isinstance(optional, dict):
+        raise ValueError("grammar 须按名称登记词组，required 至少包含一组业务词")
+    if "units" in grammar:
+        if not units:
+            raise ValueError("请先登记能力的输出单位 unit，再提供等价单位别称 units")
+        units.update(_words(grammar["units"]))
+    names, seen, groups = set(), set(), []
+    for name, words in (*required.items(), *optional.items()):
+        label = _clean(name)
+        aliases = set(_words(words))
+        if label in names or aliases & seen:
+            raise ValueError(f"请检查 {label}，不同词组不能共用名称或短语")
+        if any("{" in word or "}" in word or word in _REQUEST or word == "多少" for word in aliases):
+            raise ValueError(f"请为 {label} 提供业务短语，勿使用占位符或通用问词")
+        names.add(label)
+        seen.update(aliases)
+        groups.append(aliases)
+    return groups[:len(required)], groups[len(required):], units, exclude, None
+
+
+def validate_card(card):
+    """Validate the wording contract even before any example has matched."""
+    _language(card, None)
+
+
+def _covers(parts, required, optional, units):
+    """Parse from left to right. Keep alternatives for overlapping phrases.
+
+    The bit mask records phrases already used. A date is a hard break so a
+    business phrase cannot be synthesized by deleting the middle of a word.
+    """
+    vocabulary = {}
+
+    def add(phrase, bit):
+        vocabulary.setdefault(phrase[0], []).append((phrase, bit))
+
+    # Two extra slots prevent a second quantity or a repeated unit request.
+    quantity, measure = 1, 2
+    for word in _REQUEST:
+        add(word, 0)
+    add("多少", quantity)
+    for unit in units:
+        for prefix in ("多少", "几"):
+            add(prefix + unit, quantity | measure)
+        for phrase in (f"按{unit}算", f"按{unit}计", f"以{unit}为单位", f"({unit})"):
+            add(phrase, measure)
+    for index, group in enumerate(required + optional, start=2):
+        for word in group:
+            add(word, (1 << index) | (quantity if "多少" in word else 0))
+    needed = ((1 << len(required)) - 1) << 2
+    masks = {0}
+    for part in parts:
+        positions = {0: masks}
+        for i, char in enumerate(part):
+            current = positions.pop(i, None)
+            if not current:
+                continue
+            for phrase, bit in vocabulary.get(char, ()):
+                if part.startswith(phrase, i):
+                    positions.setdefault(i + len(phrase), set()).update(
+                        mask | bit for mask in current if not mask & bit
+                    )
+        masks = positions.get(len(part), set())
+        if not masks:
+            return False
+    return any(mask & needed == needed for mask in masks)
 
 
 def _result(status, reason, key=None):
@@ -75,6 +169,7 @@ def route(question, month, cards, tickets=None):
             return _result("CLARIFY", "问题中的月份与查询月份不符，请确认年月")
     if len(dates) > 1:
         return _result("CLARIFY", "请按单个月份提问")
+    parts = [query[:dates[0].start()], query[dates[0].end():]] if dates else [query]
 
     matches = []
     candidates = 0
@@ -84,30 +179,18 @@ def route(question, month, cards, tickets=None):
         for key, card in cards.items():
             if not isinstance(key, str) or not key.strip() or not isinstance(card, dict):
                 raise ValueError
-            templates = _templates(card["patterns"], month) if "patterns" in card else None
-            groups = card.get("terms", [])
-            if not isinstance(groups, list) or (not groups and (templates is None or "terms" in card)):
-                raise ValueError
-            groups = [_words(group) for group in groups]
-            exclude = card.get("exclude", [])
-            if exclude != [] and any(term in query for term in _words(exclude)):
+            groups, optional, units, exclude, templates = _language(card, month)
+            if any(term in query for term in exclude):
                 continue
-            if all(any(term in query for term in group) for group in groups):
-                if templates is None or query in templates:
-                    candidates += 1
-                    if templates is None:
-                        remaining = _DATE.sub(" ", query)
-                        for term in sorted({word for group in groups for word in group}, key=lambda word: (-len(word), word)):
-                            remaining = remaining.replace(term, " ")
-                        # Measurement words cannot be discarded as general politeness.
-                        if "unit" in card:
-                            unit = _clean(card["unit"])
-                            remaining = re.sub(r"(?:多少|几)" + re.escape(unit) + r"(?=呢?$|呀?$|啊?$|吗?$)", "多少", remaining)
-                        if not _FILLER.fullmatch(remaining):
-                            continue
-                    matches.append(key)
-    except ValueError:
-        return _result("UNSUPPORTED", "请检查能力名称、词组及整句模板，仅支持 {month} 参数")
+            if not all(any(term in query for term in group) for group in groups):
+                continue
+            if templates is not None and query not in templates:
+                continue
+            candidates += 1
+            if templates is not None or _covers(parts, groups, optional, units):
+                matches.append(key)
+    except ValueError as exc:
+        return _result("UNSUPPORTED", str(exc) or "请检查能力名称、词组及整句模板，不能留空")
 
     if not matches and candidates > 1:
         return _result("CLARIFY", "多个口径或条件，请拆分问题明确范围")

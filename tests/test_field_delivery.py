@@ -57,7 +57,7 @@ class FieldDelivery(unittest.TestCase):
         self.app, self.batch = root / "初版", root / "业务批次"
         self.batch.mkdir()
         (root / "业务决定.md").write_text("\n".join(RULES), encoding="utf8")
-        model = dict(project="stores", cards=[card("sales", SALES, 1), card("refunds", REFUNDS, 2)])
+        model = dict(project="stores", assurance="legacy", cards=[card("sales", SALES, 1), card("refunds", REFUNDS, 2)])
         model["cards"][0]["examples"].append(question(SALES, FEB, accept=True))
         self.built = self.field("pack", "--file", write(root / "首版.json", model), "--dest", self.app)
         self.assertEqual(self.built["status"], "BUILT")

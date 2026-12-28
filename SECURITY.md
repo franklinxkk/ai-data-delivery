@@ -26,3 +26,5 @@ Only run a reviewed close job against an authorized frozen SQLite file in a trus
 Repair tickets contain row data. Restrict them like the source. Authenticate approvals outside the runner. Use trusted, frozen standalone SQLite files without WAL, review in isolation and restore only to a new file.
 
 Review pages and exported decisions contain sensitive business evidence. Handle them locally like the original data. A matching digest checks content, not identity or authorization. Verify reviewer authority through the enterprise approval channel. Only use authorized source paths.
+
+Survey outputs can contain sensitive keys. Restrict them to operators. The host authenticates both provenance feeds independently and rechecks revocation. Consistent fabrication can evade comparison. Only expose authorized field ask results. Reserve legacy mode for isolated compatibility tests.

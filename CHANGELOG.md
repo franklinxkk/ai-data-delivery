@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0
+
+- Survey incomplete snapshots, contradictory interpretations, and candidate link coverage before modeling.
+- Verify the reachable upstream graph against independently sourced records for both direct and calibrated output. A qualified reserve may replace an unverified channel. Contradictory verified evidence blocks publication.
+- Support scoped, compositional language and approved wording updates on a prior calculation, with new grant and regression checks.
+- Rebuild field packages from reviewed source and re-accept batches. Default trace mode requires new provenance records. Explicit legacy mode is for offline comparison only.
+
 ## 0.15.2
 
 - Require host-supplied evidence of disjoint upstream sources for each calibrated capability in field ask. Grants without origin information still work for current direct reconciliation.

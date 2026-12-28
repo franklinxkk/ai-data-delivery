@@ -1,8 +1,8 @@
-# AI Data Delivery · 0.15.2
+# AI Data Delivery · 0.16.0
 
-**Which questions can this month's data answer?** Use [offline commissioning](references/commissioning.md) to bind reviewed wording to a dated calculation. Run `python scripts/close.py field --help` for the commands. With an authorized SQLite snapshot, a batch receipt and independent records, `field certify` checks each capability separately. A missing source can hold one answer while others remain available. Without a current independent total, the host must attest the upstream sources for this release. Missing or shared origins block the capability in field ask.
+**Walk into a customer site with incomplete or conflicting records.** Start with the [field survey](references/survey.md). Identify the decision, ask for a record that separates the interpretations and measure missing or ambiguous alternative matches. Explain which tasks can proceed, who can resolve each gap, and how to recheck it. The assistant owns the configuration.
 
-The host uses `field ask` with a grant for the checked release. It returns a value only for a permitted, successful match. Inspect each response's `status` before using the result. The workflow covers registered questions on local snapshots. It provides no evidence of production deployment or acceptance.
+[Build a field package](references/commissioning.md) and [verify upstream paths](references/trust.md) against separately obtained evidence. A qualified reserve can replace an untrustworthy source. Conflicting verified records stop that capability. Serve approved results through field ask. Have the model propose [controlled wording](references/language.md) and counterexamples. Use field teach for an approved new phrase without recomputing a verified value. Keep calculation amendments and their effective dates separate.
 
 **One handoff, reusable evidence.** Use [delivery](references/delivery.md) to accept reviewed inputs. Run brief once for multiple questions, dated answers, refusals and amendments. Each delivery carries replayable cases. Use regress to test them offline.
 
