@@ -15,7 +15,7 @@ _UNKNOWN = {"unknown", "none", "null", "na", "n/a", "pending", "unverified", "un
             "tbd", "self", "oral", "未知", "不详", "无", "待定", "待核实", "未核实", "自证", "口述"}
 _NODE = {"id", "name", "origin", "parents", "channel", "ref"}
 _CHECK = _NODE | {"method", "verified"}
-_Path = namedtuple("_Path", "origins producers receipts reviewers citations")
+_Path = namedtuple("_Path", "origins producers receipts reviewers citations sources channels")
 
 
 def _key(value):
@@ -84,7 +84,7 @@ def _trace(leaf, role, nodes, checks):
     # Validate only the reachable subgraph. A shared ancestor inside a single
     # path (a diamond) is legal. Resolve aliases before testing for cycles.
     todo, seen = [(leaf, role)], {}
-    path = _Path({}, {}, {}, {}, {})
+    path = _Path({}, {}, {}, {}, {}, {}, {})
     while todo:
         alias, where = todo.pop()
         if alias in seen:
@@ -101,6 +101,8 @@ def _trace(leaf, role, nodes, checks):
                            "从独立渠道复查有分歧的节点和所有直接上游")
         seen[alias] = (origin, parents)
         path.origins[origin] = loc
+        if not parents:path.sources[origin] = loc
+        path.channels[_id(node['channel'])] = loc
         for key in (alias, origin, _id(node["channel"])):
             path.producers[key] = loc
         path.receipts[_key(node["ref"])] = loc
@@ -156,6 +158,34 @@ def verify(record, project, batch, month, capability, binding, snapshot, proof_h
                   "self", "的核验渠道与数据来源重合", action)
         _disjoint(left.citations | right.citations, left.receipts | right.receipts,
                   "self", "复用了采集凭据作为核验依据", action)
+    except _Gap as gap:
+        return [gap.issue]
+    return []
+
+
+def outside(record, approved, origin):
+    """Compare authenticated paths, including leaf aliases, to exclude recycled evidence."""
+    def path(t,role):
+        return _trace(_id(t[role]),role,_index(t['nodes']),_index(t['checks']))
+    try:
+        candidate=path(record,'proof')
+        ledger=path(record,'ledger')
+        roots=set(candidate.sources)
+        if roots!={_id(origin)}:
+            raise _Gap('archive','外部凭证未追到指定原件持有人','请从预先登记的原始档案取得可追溯凭证')
+        for t in approved:
+            ordinary=path(t,'proof')
+            if ledger.origins.keys()!=path(t,'ledger').origins.keys():
+                raise _Gap('ledger','外部核对所用台账来源与已核来源不同','核对快照采集路径和台账登记')
+            action='请另找未参与制表及原件核验的独立保管人复查'
+            _disjoint(candidate.channels,ordinary.channels,'repeat','外部档案与原件通过同一采集渠道',action)
+            _disjoint(candidate.origins,ordinary.origins,'repeat','外部档案复用了原件的来源',action)
+            _disjoint(candidate.receipts,ordinary.receipts,'repeat','复用了原件的采集凭据',action)
+            _disjoint(candidate.reviewers,candidate.producers | ordinary.producers | ordinary.reviewers,
+                      'repeat','外部核验方与原核验或生产方相同',action)
+            _disjoint(candidate.producers,ordinary.reviewers,'repeat','档案生产方参与原核验',action)
+            _disjoint(candidate.citations,ordinary.citations | ordinary.receipts,'repeat','复用了原件的核验或采集记录',action)
+            _disjoint(candidate.receipts,ordinary.citations,'repeat','复用了原核验记录',action)
     except _Gap as gap:
         return [gap.issue]
     return []

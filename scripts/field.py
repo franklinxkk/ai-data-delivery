@@ -11,6 +11,8 @@ import concepts
 import field_assets
 import field_words
 import field_review
+import field_memory
+import field_finality
 import field_survey
 import field_evidence
 import field_intent
@@ -85,7 +87,7 @@ def build(host,task,base,prior=None):
     rows=copy.deepcopy(prior['cards']) if prior else []
     impact=[]
     for raw in task['cards']:
-        shape(raw,'id revision since until unit terms patterns grammar exclude assets model examples basis replaces',
+        shape(raw,'id revision since until unit terms patterns grammar exclude assets model examples basis replaces closure witness decisions',
               'id revision since assets model examples basis','capability')
         card=copy.deepcopy(raw)
         key,rev=card['id'],card['revision']
@@ -102,6 +104,7 @@ def build(host,task,base,prior=None):
             else:latest['until']=start
         else:require('replaces' not in card,'unbound replacement')
         field_intent.validate_card(card)
+        field_finality.validate(card, mode)
         for case in card['examples']:
             require(period(case['month'])>=start and case['month']<card.get('until','9999-99'),
                     'example outside effective range')
@@ -129,6 +132,7 @@ def build(host,task,base,prior=None):
         require(set(spec['outputs'])=={'value'},'only a reviewed value projection is public')
         card['sources']=f.evidence(spec,base)
         card['spec']=spec
+        field_memory.prepare(card,base)
         card['binding']=ledger_hash({k:v for k,v in card.items() if k!='until'})
         rows.append(card)
         impact.append(dict(id=key,revision=rev,previous=card.get('replaces'),since=start,
@@ -144,13 +148,14 @@ def pack(host,src,dest,prior=None,teach=False):
     old=load(host,prior) if prior else None
     package=(field_words.teach(host,old,read(src),src.parent,active,review_examples)
              if teach else build(host,read(src),src.parent,old))
+    decisions=field_memory.replay(package)
     def populate(stage):
         for name,p in modules(host).items():shutil.copyfile(p,stage/name)
         write(stage/'agent.json',package)
         load(host,stage)
         return dict(status='BUILT',assurance=package['assurance'],revision=package['revision'],impact=package['impact'],
                     bindings={card['id']+'@'+card['revision']:card['binding'] for card in package['cards']},
-                    examples=len(package['regression']))
+                    decisions=decisions,examples=len(package['regression']))
     return host.atomic_dir(dest,populate)
 
 
@@ -217,6 +222,9 @@ def run_one(host,package,folder,request,*,internal_id=None,baseline=None):
     try:
         issues=field_assets.preflight(db,contract,receipt,project,batch,month)
         if issues:return dict(status='DATA_GAP',issues=issues,**meta)
+        seal,issues=field_finality.check(folder,project,batch,month,card,sha)
+        if issues:return dict(status='HOLD',issues=issues,**meta)
+        if seal:meta['seal']=seal
         model=dict(spec=card['spec'])
         report,_,_=host.run_sql(db,model,month)
         graph=model['dependencies']
@@ -261,7 +269,7 @@ def certify(host,root,folder,month,dest,baseline=None):
     require(cards,'no definition in effect')
     receipt=read(folder/'receipt.json')
     batch=receipt['batch']
-    snap={p:file_hash(folder/p) if (folder/p).is_file() else None for p in ('receipt.json','ledger.db','proof.json','reserve.json','trace.json')}
+    snap={p:file_hash(folder/p) if (folder/p).is_file() else None for p in ('receipt.json','ledger.db','proof.json','reserve.json','trace.json','closure.json','witness.json')}
     states={};internal={}
     for name,c in cards.items():
         # No user question during batch acceptance. The semantic definition itself is the subject.
@@ -269,6 +277,7 @@ def certify(host,root,folder,month,dest,baseline=None):
         internal[name]=r
         if r['status']=='OK':
             states[name]={k:r[k] for k in ('value','revision','binding','status','basis','profile','channel')}
+            if 'seal' in r:states[name]['seal']=r['seal']
         else:
             states[name]=dict(status=r['status'],code=r['issues'][0]['code'])
     for p,digest in snap.items():
@@ -318,6 +327,10 @@ def answer(package,release,grant,request):
     data=release['results'][k]
     if data['status']!='OK':return dict(status=data['status'],reason=data['code'])
     require(data['binding']==cards[k]['binding'],'binding changed')
+    if 'closure' in cards[k]:
+        seals=grant.get('seals')
+        if not isinstance(seals,dict) or not data.get('seal') or seals.get(k)!=data['seal']:
+            return dict(status='HOLD',reason='结案状态尚未复查或已变化，请重新核准本期结果')
     require(data['basis'] in ('direct','calibrated'),'unknown evidence basis')
     if package['assurance']=='legacy' and data['basis']=='calibrated' and not independent(grant,k):
         return dict(status='HOLD',reason='本期缺少可独立核对的来源，请数据负责人核实上游依赖或提供独立汇总')
@@ -343,7 +356,7 @@ def cli(host,argv):
     package=load(host,a.app)
     if a.action=='inspect':
         return dict(project=package['project'],assurance=package['assurance'],revision=package['revision'],impact=package['impact'],
-                    examples=review_examples(package),bindings={r['id']+'@'+r['revision']:r['binding'] for r in package['cards']})
+                    examples=review_examples(package),decisions=field_memory.replay(package),bindings={r['id']+'@'+r['revision']:r['binding'] for r in package['cards']})
     request=read(a.request)
     single=isinstance(request,dict)
     items=[request] if single else request

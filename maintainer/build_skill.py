@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = {"SKILL.md", "SKILL.zh-CN.md", "README.md", "README.zh-CN.md", "SECURITY.zh-CN.md", "CHANGELOG.md", "LICENSE", "SECURITY.md", "requirements.txt", "requirements-connectors.txt"}
 RUNTIME = FILES | {
     "scripts/field.py","scripts/field_intent.py","scripts/field_assets.py","scripts/field_evidence.py",
-    "references/commissioning.md","references/survey.md","references/language.md","references/trust.md",
-    "scripts/field_words.py","scripts/field_review.py","scripts/field_survey.py","scripts/field_trust.py",
+    "references/commissioning.md","references/survey.md","references/language.md","references/trust.md","references/finality.md","references/memory.md",
+    "scripts/field_words.py","scripts/field_review.py","scripts/field_finality.py","scripts/field_memory.py","scripts/field_survey.py","scripts/field_trust.py",
     "examples/relational/demo.py", "examples/semantic-workbench/transport.sql", "examples/semantic-workbench/transport-v1.txt",
     *("scripts/" + f + ".py" for f in (
         "_contract", "ingest_ddl", "knowledge", "start", "semantic_read", "smoke", "neo4j_export", "ontology_export",

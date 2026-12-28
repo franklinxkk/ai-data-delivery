@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0
+
+- Check the decision office's closure and recheck current authority on reads, independently of table arrival.
+- Compare full registered rows with an outside archive, including disputes with a valid backup. Preserve contradictions and isolate unaffected capabilities.
+- Surface observed date counterexamples in surveys. Replay cited decision examples during packaging, amendments and inspection.
+- Rebuild portable field packages and renew approvals. Previous unconfigured definitions do not acquire new sources automatically.
+
 ## 0.16.1
 
 - Bind declared post-period decision days to both source coverage and a named calculation parameter. Rebuild and requalify field packages. Existing models need explicit configuration for delayed decisions.

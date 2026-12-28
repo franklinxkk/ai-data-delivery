@@ -4,7 +4,7 @@ description: 用建表 SQL、库表目录、业务资料和访谈建立有依据
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.16.1
+  version: 0.17.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -15,6 +15,8 @@ metadata:
 ---
 
 # AI Data Delivery
+
+先弄清哪一笔记录会让大家都相信的结论反转。查实际履约对方或独立保管人，核实是否可能重开、何时定案。按[定案与反证](references/finality.md)将证据条件写入能力，按[业务判例](references/memory.md)保留已裁决的差异，用同一组输入实跑两个口径。
 
 **客户让你本月出数，材料却相互矛盾。** 先用[现场诊断](references/survey.md)从原话还原目标、寻找能区分两种解释的实例、检查表列与时钟，量出备用路径一对一、歧义和缺失的实际数量。列出能先交付什么、问题由谁用哪张原件裁决及补齐后怎么验。AI 维护文件和配置，项目经理负责找证据并协调判断。
 

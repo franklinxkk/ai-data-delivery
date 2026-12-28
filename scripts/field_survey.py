@@ -243,7 +243,9 @@ def _card(card, db, catalog, receipt, shared, start, end):
         except sqlite3.Error:
             trial = dict(alt, status="UNTESTED", next="关联试算读取失败，请核对候选列的编码和比较规则")
         trials.append(dict(trial, owner=steward))
-    return dict(goal=card["goal"], hypothesis=card.get("hypothesis"), evidence=card.get("evidence", []),
+    from field_finality import challenge
+    probes=challenge(db,catalog,rules,start,end) if db is not None else []
+    return dict(counterexamples=probes,goal=card["goal"], hypothesis=card.get("hypothesis"), evidence=card.get("evidence", []),
                 assets=rules, observed=observed, issues=issues, alternatives=trials,
                 next="按缺口补证后重跑，暂缓该口径" if issues else "可先建模，另取独立原件并按批验收")
 
