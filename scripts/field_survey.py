@@ -34,9 +34,10 @@ def _validate(plan):
         rules = card.get("assets", {})
         flow.require(isinstance(rules, dict) and assets._names(list(rules)), f"{key} 请按表名列出字段")
         for table, spec in rules.items():
-            flow.shape(spec, "key required clocks links compare", "", table)
+            flow.shape(spec, "key required clocks links compare lag_days", "", table)
             for k in ("key", "required", "clocks", "compare"):
                 flow.require(assets._names(spec.get(k, [])), f"{table}.{k} 需无重复的列名")
+            flow.require(assets.valid_delays(spec), f"{table}.lag_days 需指定已登记时间字段和非负整数天数")
             flow.require(not set(spec.get("key", [])) & set(spec.get("compare", [])),
                          f"{table} 对账字段不能重复业务键")
             flow.require(isinstance(spec.get("links", []), list), f"{table}.links 应为数组")

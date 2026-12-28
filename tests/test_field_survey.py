@@ -61,6 +61,14 @@ class Survey(unittest.TestCase):
     def issues(self):
         return {i["code"]: i for i in self.inspect()["results"]["fees"]["issues"]}
 
+    def test_survey_delayed_window(self):
+        self.snapshot()
+        self.rule["lag_days"] = {"posted": 2}
+        self.confirm(through=dict(posted="2024-03-02"))
+        self.assertIn("2024-03-03", self.issues()["coverage"]["next"])
+        self.confirm(through=dict(posted="2024-03-03"))
+        self.assertNotIn("coverage", self.issues())
+
     def test_handbook_example(self):
         guide = Path(__file__).resolve().parents[1] / "references/survey.md"
         raw = guide.read_text(encoding="utf-8").split("```json\n")[1].split("```")[0]

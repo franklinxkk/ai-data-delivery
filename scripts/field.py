@@ -109,12 +109,17 @@ def build(host,task,base,prior=None):
         require(type(assets)==dict and assets and any(t.get('clocks') for t in assets.values()),
                 'declare assets and at least one business clock')
         for name,t in assets.items():
-            shape(t,'key required clocks links compare','key',name)
+            shape(t,'key required clocks links compare lag_days','key',name)
             for k in ('key','required','clocks','compare'):
                 require(f.names(t.get(k,[])) and len(set(t.get(k,[])))==len(t.get(k,[])),f'{name}: invalid {k}')
             require(t['key'] and not field_assets._contract_error(t),f'{name}: invalid asset rule')
         require(any(t.get('compare') for t in assets.values()),'at least one independent transaction comparison required')
         spec=card.pop('model')
+        for table,rule in assets.items():
+            for col,days in rule.get('lag_days',{}).items():
+                name=f'lag_{table}_{col}'
+                require(name not in spec.setdefault('params',{}),name+': use the asset delay only')
+                spec['params'][name]=days
         for ref in spec['evidence'].values():
             require((base/ref[0]).resolve().is_relative_to(base.resolve()),'evidence must stay inside source folder')
         if 'objects' in spec:
@@ -166,6 +171,10 @@ def lineage(graph, contract):
     for tag in ('clocks','compare'):
         require(any('@'+t+'.'+c in seen for t,s in contract.items() for c in s.get(tag,[])),
                 'no '+tag+' field on the public calculation path')
+    for table,rule in contract.items():
+        for col in rule.get('lag_days',{}):
+            param=f':lag_{table}_{col}'
+            require({param,f'@{table}.{col}'} <= seen,param+': bind period extension and decision date on the public path')
     for item in seen:
         if not item.startswith('@'):continue
         table,_,column=item[1:].partition('.')

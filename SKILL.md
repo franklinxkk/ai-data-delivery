@@ -4,7 +4,7 @@ description: Build source-linked enterprise ontologies from schema and interview
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.16.0
+  version: 0.16.1
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.

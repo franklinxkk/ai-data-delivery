@@ -1,4 +1,4 @@
-# AI Data Delivery · 0.16.0
+# AI Data Delivery · 0.16.1
 
 **Walk into a customer site with incomplete or conflicting records.** Start with the [field survey](references/survey.md). Identify the decision, ask for a record that separates the interpretations and measure missing or ambiguous alternative matches. Explain which tasks can proceed, who can resolve each gap, and how to recheck it. The assistant owns the configuration.
 

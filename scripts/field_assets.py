@@ -33,12 +33,21 @@ def _names(values):
             and len(set(values)) == len(values))
 
 
+def valid_delays(rule):
+    window = rule.get("lag_days", {})
+    return isinstance(window, dict) and all(
+        col in rule.get("clocks", []) and type(n) is int and n >= 0
+        for col, n in window.items())
+
+
 def _contract_error(rule):
-    if not isinstance(rule, dict) or set(rule) - {"key", "required", "clocks", "links", "compare"}:
+    if not isinstance(rule, dict) or set(rule) - {"key", "required", "clocks", "links", "compare", "lag_days"}:
         return "contract"
     for name in ("key", "required", "clocks", "compare"):
         if not _names(rule.get(name, [])) or (name == "key" and not rule.get(name)):
             return name
+    if not valid_delays(rule):
+        return "lag_days"
     if set(rule["key"]).intersection(rule.get("compare", [])):
         return "compare"
     if not isinstance(rule.get("links", []), list):
@@ -67,12 +76,19 @@ def _receipt(db, table, rule, entry, start, end):
             values = entry.get(name)
             bounds.append(_date(values.get(field)) if isinstance(values, dict) else None)
         lower, upper = bounds
+        delay = rule.get("lag_days", {}).get(field, 0)
+        try:
+            due = end + timedelta(days=delay)
+        except OverflowError:
+            yield _issue("invalid_coverage", table, field, "期后覆盖天数超过可验证日期", "核对业务日期和期后截止")
+            continue
         if not lower or not upper or lower >= upper:
             yield _issue("invalid_coverage", table, field, "回执覆盖起止日期缺失或无效",
                          "按 YYYY-MM-DD 补齐有效的 since 和 through，含起不含止")
-        elif lower > start or upper < end:
-            yield _issue("coverage", table, field, "该时间字段的回执未覆盖整月",
-                         f"待数据到齐后取得至少覆盖 [{start}, {end}) 的回执")
+        elif lower > start or upper < due:
+            reason = f"回执未覆盖整月及后续 {delay} 天" if delay else "该时间字段的回执未覆盖整月"
+            yield _issue("coverage", table, field, reason,
+                         f"待数据到齐后取得至少覆盖 [{start}, {due}) 的回执")
 
 
 def _values(db, table, rule):

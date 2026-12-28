@@ -36,6 +36,10 @@ def select(folder, project, batch, month, card, snapshot, db, report, reusable):
                                           next='数据负责人补交原件与独立血缘核验记录')]
     if conflicts:return None,attempts,conflicts
     picked=next((entry for entry in valid if 'expected' in entry[1]),valid[0])
+    disputed=any(i['code']=='origin_conflict' for a in attempts if a['channel']=='primary' for i in a['issues'])
+    if disputed and picked[0]=='reserve' and 'expected' not in picked[1]:
+        return None,attempts,[dict(code='disputed_origin',reason='主凭证的来源核验相互矛盾，备选只有明细',
+                                   next='澄清主凭证源头，或补交经独立核验的当期备选汇总并重新验收')]
     if 'expected' not in picked[1] and not reusable:
         return None,attempts,[dict(code='calibration',reason='新口径或结构无有效历史验收',
                                    next='补当期独立汇总，或取得同口径同结构的较早直接验收')]

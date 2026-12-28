@@ -50,6 +50,17 @@ class FieldAssets(unittest.TestCase):
                 self.assertNotIn("secret", str(issue))
             return [(i["code"], i["table"], i["field"]) for i in issues]
 
+    def test_late_decisions(self):
+        rule = self.contract["bills"]
+        for bad in (True, -1, "2"):
+            rule["lag_days"] = {"posted": bad}
+            self.assertEqual("lag_days", field_assets._contract_error(rule))
+        rule["lag_days"] = {"posted": 3}
+        self.bills["through"]["posted"] = "2024-03-03"
+        self.assertIn(("coverage", "bills", "posted"), self.inspect_batch())
+        self.bills["through"]["posted"] = "2024-03-04"
+        self.assertEqual([], self.inspect_batch())
+
     def test_scope_and_real_reads(self):
         sql = "SELECT amount, memo FROM bills WHERE posted>=:start AND posted<:end"
         self.assertEqual(self.inspect_batch(), [])

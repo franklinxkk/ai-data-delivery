@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1
+
+- Bind declared post-period decision days to both source coverage and a named calculation parameter. Rebuild and requalify field packages. Existing models need explicit configuration for delayed decisions.
+- Require an independent current total before switching to a reserve when primary origin checks contradict one another.
+
 ## 0.16.0
 
 - Survey incomplete snapshots, contradictory interpretations, and candidate link coverage before modeling.
