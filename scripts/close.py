@@ -22,10 +22,15 @@ import regressions
 import briefing
 import intake
 import review_card
+import field
+import field_assets
+import field_intent
+import field_evidence
 import ingest_ddl
 import csv
 
-SUPPORT = (concepts,tickets,business,review_card,ingest_ddl,handoff,timeline,regressions,briefing,intake)
+SUPPORT = (concepts,tickets,business,review_card,ingest_ddl,handoff,timeline,regressions,briefing,intake,
+           field,field_assets,field_intent,field_evidence)
 from flow import require, read, write, ledger_hash, fingerprint, file_hash, encode
 
 ROOT = Path(__file__).resolve().parent
@@ -607,6 +612,14 @@ def close(args):
 
 def main():
     argv = sys.argv[1:]
+    if argv[:1]==["field"]:
+        try:
+            result=field.cli(sys.modules[__name__],argv[1:])
+            print(encode(result))
+            return 0
+        except (ValueError,OSError,KeyError,TypeError,AttributeError,IndexError,sqlite3.Error,OverflowError) as e:
+            print(encode({"status":"HOLD","error":str(e)[:340]}))
+            return 2
     if argv[:1] in (["remember"],["recall"],["brief"],["regress"]):
         try:
             if (ROOT/"job.json").exists():

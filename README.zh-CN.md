@@ -1,4 +1,8 @@
-# AI Data Delivery · 0.14.0
+# AI Data Delivery · 0.15.0
+
+**这批数据能回答哪些问题？** 按[离线交付与核验](references/commissioning.md)把已审阅的问法绑定到当月生效的计算口径。运行 `python scripts/close.py field --help` 查看命令。拿到已授权的 SQLite 快照、批次回执和独立原件后，用 `field certify` 逐项核验。某张表缺数时，依赖它的问答暂停，其他通过核验的问答仍可使用。
+
+宿主用对应交付版本的授权调用 `field ask`，只有问法唯一匹配、核验通过且已获授权时才返回结果。使用前逐项检查 `status`。离线核验仅覆盖本地快照和已登记的问法，不能证明生产环境已部署或通过业务验收。
 
 **一次接手，多期复验。** 用 [批量交接与回归](references/delivery.md) 接收已确认原件，调用 brief 一次查多期答案、业务依据、旧退回与更正范围。交付自动保存回归用例，regress 可离线复验。
 

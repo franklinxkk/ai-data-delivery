@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.0
+
+- Add `python scripts/close.py field` to pack and inspect dated calculations with registered wording and supporting evidence. Replay examples of questions to accept or decline.
+- Check source fields, business keys, batch completeness and date coverage against a frozen SQLite snapshot. Compare records by business key against independent controls.
+- Check each capability separately with `certify`. Use `ask` to return a checked result within the host's grant for the project, batch, month and release.
+- Allow a previous direct acceptance of the same definition and schema to support later batches without totals. Recompute from current rows and require current independent line records.
+
 ## 0.14.0
 
 - Accept scoped facts and refusals alongside current business inputs. Carry them forward without a shared chat.

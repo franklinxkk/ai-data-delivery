@@ -1,5 +1,9 @@
 # Security boundaries
 
+**Offline question delivery**　Run [`python scripts/close.py field`](references/commissioning.md) inside a trusted host. The host authenticates callers, scopes the entire snapshot, verifies the origin of approvals and independent records, and selects the current package, release and grant. Keep paths, SQL and grants under host control. A matching hash alone cannot establish identity, authority or the independence of two readings.
+
+Keep the batch, application, `run` diagnostics, `review.json` and `release.json` private. They may expose business keys, evidence or results for other capabilities. Review the contents of each `value` projection before granting access. Share only the authorized `ask` response. The offline checks do not enforce production access controls.
+
 **Local execution boundary**　flow.py and the emitted run.py run authorized, reviewed SELECT rules on an explicit local SQLite snapshot with temporary in-memory tables. Use a trusted static export without pending WAL data. Authoring and correction also read the supplied evidence paths. Never run untrusted scripts, models or patches. Restrictions provide no resource isolation. Fingerprints do not authenticate authors. Use fresh directories and files. Protect quotes, row-level deltas, results and regression expectations like the input. Use the separate ZIP reader for knowledge only.
 
 Capture notes and correction evidence may be exported. Local replay examples stay in project history and operation receipts may include record IDs. Only share question-level example statuses with permission via `handoff --share-review`. Treat CSV input and member-level output as sensitive. Replay reads caller-supplied data offline and does not execute package code or SQL.

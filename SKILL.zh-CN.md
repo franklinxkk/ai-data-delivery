@@ -4,7 +4,7 @@ description: 用建表 SQL、库表目录、业务资料和访谈建立有依据
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.14.0
+  version: 0.15.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -15,6 +15,8 @@ metadata:
 ---
 
 # AI Data Delivery
+
+**现场交付 Agent** 先读[按能力验收与交接](references/commissioning.md)。面向经验不足的项目经理，先问客户要做的决定，再从有出处的业务定义反查数据能支持到哪一步。分别列出可用、缺数、冲突及恢复条件。客户口述与两次模型解读即使一致，也需用可区分错误的原件验证。由 AI 维护配置和反例，宿主审批并保管原件。用 field pack、certify、ask 分开建模、按期验收和授权消费。换人时读取已交付包，按生效月替换受影响的能力，复验历史与新数据。禁止借用旧答案补缺。
 
 **一次接手，多期复验。** 用 [批量交接与回归](references/delivery.md) 接收已确认原件，调用 brief 一次查多期答案、业务依据、旧退回与更正范围。交付自动保存回归用例，regress 可离线复验。
 

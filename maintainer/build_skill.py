@@ -12,6 +12,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {"SKILL.md", "SKILL.zh-CN.md", "README.md", "README.zh-CN.md", "SECURITY.zh-CN.md", "CHANGELOG.md", "LICENSE", "SECURITY.md", "requirements.txt", "requirements-connectors.txt"}
 RUNTIME = FILES | {
+    "scripts/field.py","scripts/field_intent.py","scripts/field_assets.py","scripts/field_evidence.py",
+    "references/commissioning.md",
     "examples/relational/demo.py", "examples/semantic-workbench/transport.sql", "examples/semantic-workbench/transport-v1.txt",
     *("scripts/" + f + ".py" for f in (
         "_contract", "ingest_ddl", "knowledge", "start", "semantic_read", "smoke", "neo4j_export", "ontology_export",

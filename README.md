@@ -1,4 +1,8 @@
-# AI Data Delivery · 0.14.0
+# AI Data Delivery · 0.15.0
+
+**Which questions can this month's data answer?** Use [offline commissioning](references/commissioning.md) to bind reviewed wording to a dated calculation. Run `python scripts/close.py field --help` for the commands. With an authorized SQLite snapshot, a batch receipt and independent records, `field certify` checks each capability separately. A missing source can hold one answer while others remain available.
+
+The host uses `field ask` with a grant for the checked release. It returns a value only for a permitted, successful match. Inspect each response's `status` before using the result. The workflow covers registered questions on local snapshots. It provides no evidence of production deployment or acceptance.
 
 **One handoff, reusable evidence.** Use [delivery](references/delivery.md) to accept reviewed inputs. Run brief once for multiple questions, dated answers, refusals and amendments. Each delivery carries replayable cases. Use regress to test them offline.
 
