@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.2
+
+- Require host-supplied evidence of disjoint upstream sources for each calibrated capability in field ask. Grants without origin information still work for current direct reconciliation.
+- Recognize additional short Chinese requests while retaining checks on unregistered qualifiers.
+
 ## 0.15.1
 
 - Require unambiguous, populated lookup targets. Detect join multiplication from mismatched key types.

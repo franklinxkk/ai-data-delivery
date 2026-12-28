@@ -17,7 +17,7 @@ _DATE = re.compile(
 # Only these words may remain after the named terms and date have been consumed.
 # A new business qualifier requires an explicit card, even if both readers agree.
 _FILLER = re.compile(
-    r"(?:请问|请|麻烦|帮我|我想知道|我想看|查询|查一下|查下|查|看一下|看|"
+    r"(?:请问|请|麻烦|帮我|帮忙|我想知道|我想看|查询|查一下|查下|查|看一下|看一看|看看|看下|看|"
     r"给我|告诉我|显示|一共|总共|合计|到底|为|有|是|多少|的|呢|吗|呀|啊|[, ])*"
 )
 

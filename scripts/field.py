@@ -263,6 +263,21 @@ def certify(host,root,folder,month,dest,baseline=None):
     return host.atomic_dir(dest,publish)
 
 
+def independent(grant, capability):
+    """Only an authorized host can attest upstream provenance for this exact release."""
+    origins=grant.get('origins')
+    pair=origins.get(capability) if isinstance(origins,dict) else None
+    if not isinstance(pair,dict) or set(pair)!={'ledger','proof'}:return False
+    roots=[]
+    for role in ('ledger','proof'):
+        ids=pair[role]
+        if not ids or not f.names(ids) or not all(ID.fullmatch(x) for x in ids):return False
+        group={x.casefold() for x in ids}
+        if group & {'unknown','none','null','na','pending','unverified'}:return False
+        roots.append(group)
+    return roots[0].isdisjoint(roots[1])
+
+
 def answer(package,release,grant,request):
     """Resolve a question against the current trusted release. One response, no whole-project dump."""
     shape(request,'question month readings','question month','request')
@@ -279,6 +294,9 @@ def answer(package,release,grant,request):
     data=release['results'][k]
     if data['status']!='OK':return dict(status=data['status'],reason=data['code'])
     require(data['binding']==cards[k]['binding'],'binding changed')
+    require(data['basis'] in ('direct','calibrated'),'unknown evidence basis')
+    if data['basis']=='calibrated' and not independent(grant,k):
+        return dict(status='HOLD',reason='本期缺少可独立核对的来源，请数据负责人核实上游依赖或提供独立汇总')
     return dict(status='OK',capability=k,month=month,batch=release['batch'],revision=data['revision'],
                 basis=data['basis'],value=data['value'],**({'unit':cards[k]['unit']} if 'unit' in cards[k] else {}))
 

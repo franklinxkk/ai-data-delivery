@@ -212,6 +212,15 @@ class FieldDelivery(unittest.TestCase):
         self.later_batch(FEB)
         self.assertEqual(self.evaluate(question(SALES, FEB))["issues"][0]["code"], "calibration")
         second, grant = self.publish("CHECKED", FEB, direct)
+        for origins in ({}, {"sales":{"ledger":["feed","ETL"],"proof":["ETL","accounting"]}},
+                        {"sales":{"ledger":["feed"],"proof":["FEED"]}},
+                        {"sales":{"ledger":["feed"],"proof":["unknown"]}},
+                        {"sales":{"ledger":[],"proof":["books"]}}):
+            held, untouched = self.ask(second, dict(grant,origins=origins), [question(SALES, FEB),question(REFUNDS,FEB)])
+            self.assertEqual(held["status"], "HOLD")
+            self.assertNotIn("value",held)
+            self.assertEqual(untouched["status"],"OK")
+        grant["origins"]={"sales":{"ledger":["feed"],"proof":["books"]}}
         sale, refund = self.ask(second, grant, [question(SALES, FEB), question(REFUNDS, FEB)])
         self.assertEqual((sale["basis"], sale["value"]), ("calibrated", 1670))
         self.assertEqual((refund["basis"], refund["value"]), ("direct", 0))

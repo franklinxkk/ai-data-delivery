@@ -4,7 +4,7 @@ description: Build source-linked enterprise ontologies from schema and interview
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.15.1
+  version: 0.15.2
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -16,7 +16,7 @@ metadata:
 
 # AI Data Delivery
 
-**Commission an agent in the field.** Start with [capability acceptance and handover](references/commissioning.md) for incomplete assets, late feeds or changing rules. Identify the decision, trace its evidence and test a counterexample even when both readers agree with the operator. Separate usable results from gaps and contradictions. The AI maintains models and cases. The host authorizes evidence and releases. Use field pack, certify and ask for distinct build, acceptance and consumption steps. Amend only affected capabilities from the reviewed handoff. Replay old and new periods without copying old answers.
+**Commission an agent in the field.** Start with [capability acceptance and handover](references/commissioning.md) for incomplete assets, late feeds or changing rules. Identify the decision, trace its evidence and test a counterexample even when both readers agree with the operator. Separate usable results from gaps and contradictions. The AI maintains models and cases. The host authorizes evidence and releases. Use field pack, certify and ask for distinct build, acceptance and consumption steps. Amend only affected capabilities from the reviewed handoff. Replay old and new periods without copying old answers. Without a current independent total, the host must attest the upstream sources for this release. Missing or shared origins block the capability in field ask.
 
 **One handoff, reusable evidence.** Use [delivery](references/delivery.md) to accept reviewed inputs. Run brief once for multiple questions, dated answers, refusals and amendments. Each delivery carries replayable cases. Use regress to test them offline.
 

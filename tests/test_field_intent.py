@@ -69,3 +69,8 @@ class FieldIntentTests(unittest.TestCase):
         self.check("入账金额是多少", "BOUND","fees",cards=cards)
         self.check("销售额是多少元", "UNSUPPORTED", cards=cards)
         self.check("销售额", "BOUND", "sales", cards=cards)
+
+    def test_short_spoken_request_preserves_scope(self):
+        for verb in ["帮我看下","帮忙看一看","麻烦看看"]:
+            self.check(verb+"月结金额多少","BOUND","settlement")
+            self.check(verb+"仅华东的月结金额多少","UNSUPPORTED")
