@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0
+
+- Inventory authorized snapshots, column meanings, relationships, missing values and semantic article sets without putting raw rows into the survey.
+- Draft a dated decision with deferred months, explicit calendar verification, a private handoff summary and an externally held fingerprint.
+- Correct a numeric policy with a discriminating example, track affected concepts and retain prior expectations. Reopen against new data and check a separate consumer's final API response.
+- The read-only query engine and earlier entry points retain 0.24.0 behavior. Production approval, identity and custody remain with the host.
+
 ## 0.24.0
 
 - Governed projects can accept unseen metric paraphrases through a separate host reading bound to the original question, subject, task and release.

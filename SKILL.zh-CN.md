@@ -4,7 +4,7 @@ description: 根据表结构、业务口述和制度建立可计算的企业本�
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.24.0
+  version: 0.25.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -16,6 +16,8 @@ metadata:
 ---
 
 # AI Data Delivery
+
+**项目经理首次进场、业务纠正或换人重开**　先看[现场交付](references/onsite.md)，运行 scripts/onsite.py survey 核对客户资产。用可区分两种解释的一笔业务检查口径。draft 留下可独立保管的决定和暂停范围，correct 仅改受影响的参数和验例，reopen 用客户登记的指纹在新数据上复算。只有宿主核对授权、原件和最终答复后才能确认接手范围。由 AI 维护映射和表单。
 
 口语提问先由模型独立理解。要核对原话中的筛选、分组与结果粒度，请启用[独立语义复核](references/intent.md)，让另一位复核者只读原问和授权目录。不要从查询计划反推复核意见。
 
