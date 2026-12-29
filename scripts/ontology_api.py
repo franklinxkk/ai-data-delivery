@@ -12,9 +12,12 @@ import sqlite3
 import time
 from contextlib import closing
 if __package__:
-    from . import ontology as o
+    from . import ontology as o, ontology_intent as intent
 else:
     import ontology as o
+    import ontology_intent as intent
+
+bind_reading = intent.bind_reading
 
 
 def fields(seq, available):
@@ -173,7 +176,7 @@ def reviewed(form, grant):
     """A grant can require formal delivery for a legacy model, never opt out of a published policy."""
     o.require('delivery' not in grant or grant['delivery']=='reviewed', 'unknown delivery policy')
     return ('delivery' in form or 'delivery' in grant or 'controls' in grant or 'task' in grant or
-            'contract' in grant or 'origins' in grant or
+            'contract' in grant or 'origins' in grant or 'reading' in grant or
             any('independent' in n for n in form['nodes']))
 
 
@@ -266,7 +269,7 @@ def _canonical(c):
 def calibrate(form,assets):
     """Reject a mislabeled metric before handoff, even if both candidate plans agree."""
     spec = form['assurance']
-    o.require(type(spec) is dict and set(spec)-{'calendar'}=={'concepts','trials'} and spec.get('calendar','explicit')=='explicit','expected concepts and business trials')
+    o.require(type(spec) is dict and set(spec)-{'calendar','intent'}=={'concepts','trials'} and spec.get('calendar','explicit')=='explicit','expected concepts and business trials')
     concepts = o.items(spec['concepts'])
     trials = spec['trials']
     o.require(2<=len(concepts)<=128 and type(trials) is list and 1<=len(trials)<=32,
@@ -286,6 +289,8 @@ def calibrate(form,assets):
             o.require(type(term) is str and 2<=len(_canonical(term))<=128 and _canonical(term) not in phrases,
                       'missing or ambiguous business term '+k)
             phrases.add(_canonical(term))
+    if 'intent' in spec:
+        intent.validate(spec)
     demonstrated = set()
     for i,case in enumerate(trials):
         why = 'business example '+str(i+1)
@@ -344,6 +349,7 @@ def _calendar(text,months,available):
 
 def _business_check(model,grant,request):
     spec = model['form'].get('assurance')
+    o.require('reading' not in grant or spec and 'intent' in spec,'intent verification unavailable')
     if 'assurance' not in model['form'] and 'contract' not in grant:
         return None
     o.require(spec is not None and grant.get('contract')==model.get('calibration')==o.digest(spec),
@@ -368,6 +374,8 @@ def _business_check(model,grant,request):
         o.require(not text[:start].endswith(('不要','不含','不算','不是','排除','不看','剔除','非','别算','不要算','不按')),
                   'negated business concept; confirm this goal')
         chosen.add(key)
+    if 'intent' in spec:
+        chosen = intent.verify(spec,grant,request,chosen,_predicates)
     rules = [c for c in spec['concepts'] if c['id'] in chosen]
     o.require(rules and all(c['node']==request['node'] for c in rules),
               'business concept missing or disagrees with the approved subject; review this goal')
@@ -377,6 +385,8 @@ def _business_check(model,grant,request):
     o.require(all('filters' not in c or fields<=set(c['filters']) for c in rules),
               'filter outside the business definition; review scope')
     actual = list(request.get('measures',{}).values()) or ['detail']
+    if 'intent' in spec:
+        actual = [intent.measure(v) for v in actual]
     o.require('scope' not in request and sorted(map(o.digest,actual))==sorted(o.digest(c['measure']) for c in rules),
               'business measure differs from the independent examples')
     return sorted(chosen)
@@ -401,10 +411,12 @@ def _predicates(predicates,months):
     return [unique[k] for k in sorted(unique)]
 
 
-def _intent(request, revision):
+def _intent(request, revision, scoped=False):
     o.require(type(request) is dict and request.get('op')=='query'
               and request.get('revision',revision)==revision, 'invalid approved intent')
     plan = {k:v for k,v in request.items() if k!='revision'}
+    if scoped and type(plan.get('measures')) is dict:
+        plan['measures'] = {k:intent.measure(v) for k,v in plan['measures'].items()}
     # Conjunctive predicates commute. Keep exact types, filters, grain and ordered ranking clauses.
     if 'where' in plan:
         plan['where'] = _predicates(plan['where'],plan.get('months'))
@@ -418,7 +430,8 @@ def _bind_task(grant,request):
     task = grant.get('task')
     o.require(type(task) is dict and all(type(task.get(k)) is str and task[k].strip()
               for k in ('id','subject','question')), 'host must bind an independent task and subject')
-    o.require(_intent(task.get('request'),grant['revision'])==_intent(request,grant['revision']),
+    scoped = 'reading' in grant
+    o.require(_intent(task.get('request'),grant['revision'],scoped)==_intent(request,grant['revision'],scoped),
               'request differs from the authorized business intent')
     return o.digest(task)
 
@@ -582,6 +595,9 @@ def _answer(model,assets,grant,q,packets,*,release=False):
                 r['independent_check'] = 'required at query and finalization'
             if 'assurance' in form:
                 r['concepts'] = [dict(c) for c in form['assurance']['concepts'] if c['node']==key]
+                if 'intent' in form['assurance']:
+                    visible = {v for c in r['concepts'] for k in ('groups','filters') for v in c[k]}
+                    r['dimensions'] = {k:d for k,d in form['assurance']['intent']['dimensions'].items() if k in visible}
             records.append(r)
         allowed_docs = [dict(a,kind=o.source_kind(docs[a['id']])) for a in model['schema']['articles'] if a['id'] in articles]
         return dict(base,title=assets['title'],nodes=records,months=grant['months'],documents=allowed_docs,
@@ -593,12 +609,14 @@ def _answer(model,assets,grant,q,packets,*,release=False):
                     gaps=form.get('gaps',[]),notes=form.get('notes',''))
     o.require(what=='query' and q['node'] in permitted,'unknown or ungranted capability')
     key = q['node']
-    if strict:
-        task = _bind_task(grant,q)
-        concepts = _business_check(model,grant,q)
     months = q['months']
     o.require(type(months) is list and months and len(months)==len(set(months)) and set(months)<=set(grant['months']),
               'invalid period or insufficient permission')
+    if strict:
+        if 'intent' in form.get('assurance',{}) and grant.get('contract')==model.get('calibration'):
+            intent.check_binding(grant)
+        task = _bind_task(grant,q)
+        concepts = _business_check(model,grant,q)
     frames,parents,evidence = {},{},{}
     role = None
     if 'join' in q:
@@ -714,6 +732,8 @@ def service(provider, token, audit=None):
                             review = current[2]['attestations'][sid]
                             o.require('expires' not in review or time.time()<review['expires'],
                                       'evidence review expired; refresh')
+            except intent.Clarification as err:
+                return self.send_json(422,dict(ok=False,error=str(err),clarify=err.field))
             except (ValueError, KeyError, TypeError, OSError, sqlite3.Error, IndexError, OverflowError, AttributeError, RecursionError) as err:
                 why = str(err)[:240] if isinstance(err,ValueError) else 'invalid request or unavailable approved assets'
                 return self.send_json(422,dict(ok=False,error=why))

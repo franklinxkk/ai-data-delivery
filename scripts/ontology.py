@@ -656,7 +656,7 @@ def deliver(model, assets, dest):
         work = Path(scratch)/'package'
         work.mkdir()
         create(work/'model.json',model)
-        for name in ['ontology.py','ontology_api.py','ontology_origins.py']:
+        for name in ['ontology.py','ontology_api.py','ontology_origins.py','ontology_intent.py']:
             shutil.copyfile(Path(__file__).with_name(name),work/name)
         create(work/'manifest.json',{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in work.iterdir()})
         work.rename(dest)

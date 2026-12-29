@@ -4,7 +4,7 @@ description: Build a business ontology from schemas, interviews and policies. Us
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.23.0
+  version: 0.24.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -16,6 +16,8 @@ metadata:
 ---
 
 # AI Data Delivery
+
+For conversational requests, enable [independent intent review](references/intent.md). Give a second reader the original question and authorized catalog only. Never derive that reading from a query plan.
 
 For formal governed metrics use [independent business examples](references/assurance.md) and [verified custody](references/origins.md). Preserve the original question. The host must supply the approved contract and upstream registrations independently of the query. Try `python -I -S examples/ontology/assured.py`. Legacy projects retain their earlier checks.
 

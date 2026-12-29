@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0
+
+- Governed projects can accept unseen metric paraphrases through a separate host reading bound to the original question, subject, task and release.
+- Compare approved and proposed filters, exclusions, grouping, detail columns and ranking with that reading. Recheck explicit dimension values against the published vocabulary on preview and finalization.
+- Distinguish a specific clarification from an internal hold. Ship the fourth runtime file when rebuilding handoffs. Existing contracts retain their original checks until republished with intent review.
+
 ## 0.23.0
 
 - Reviewed queries accept duplicate filters and calendar comparisons already implied by every selected month.
