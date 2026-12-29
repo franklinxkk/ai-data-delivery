@@ -1,0 +1,241 @@
+{
+  "format": 1,
+  "sha256": {
+    "elk-LICENSE.md": "637e81f4a1b6b4079535c499fca05e238cf7605c1ff5b76d60d7da7ce96700c9",
+    "elk-source.json": "db40f3faeefa9f5d936de67d54114cf3643328b984a96cdcc98d7779569c11f5",
+    "elk.bundled.js": "b1032b7cfd2a57c54c6f0e8369d7665e19a579954f7cd20a6dae28f1912ea0d7",
+    "force-graph-3d-LICENSE.txt": "11a970bcb4e40a06a8902624bfe0c3c9f6b94e8ecfb28fc28238f681cf379f23",
+    "force-graph-3d-source.json": "93cf8cb223e52ec242480e509bf31734f96cc1fdbb42c4ccf3e8b9ffb217b6d0",
+    "force-graph-3d.js": "e70194ee1ed7c5e768b20d651517b598c41f6f767bc56ec7cea72076d051948d"
+  },
+  "npm": {
+    "3d-force-graph": {
+      "version": "1.80.2",
+      "license": "MIT",
+      "integrity": "sha512-hStm8c4s2yLt0kj9JBLWLgLsJlS+G08AXTNeEw6YBD1kzCu4s1szwAZL9Z1tcPhVOlDkWliUzTuraBF86TmNCQ==",
+      "role": "graph"
+    },
+    "@babel/runtime": {
+      "version": "7.29.15",
+      "license": "MIT",
+      "integrity": "sha512-304gsbbGVmQc+cNGHzwHBlqepYdWLKj3VXCQBGt/EGcV7PUPfKI7kAUNW1FZEOCwlQiLvQjg1JEaAlRQ616h+Q==",
+      "role": "graph"
+    },
+    "@esbuild/win32-x64": {
+      "version": "0.28.2",
+      "license": "MIT",
+      "integrity": "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g==",
+      "role": "tool"
+    },
+    "@tweenjs/tween.js": {
+      "version": "23.1.3",
+      "license": "MIT",
+      "integrity": "sha512-vJmvvwFxYuGnF2axRtPYocag6Clbb5YS7kLL+SO/TeVFzHqDIWrNKYtcsPMibjDx9O+bu+psAy9NKfWklassUA==",
+      "role": "graph"
+    },
+    "accessor-fn": {
+      "version": "1.5.3",
+      "license": "MIT",
+      "integrity": "sha512-rkAofCwe/FvYFUlMB0v0gWmhqtfAtV1IUkdPbfhTUyYniu5LrC0A0UJkTH0Jv3S8SvwkmfuAlY+mQIJATdocMA==",
+      "role": "graph"
+    },
+    "d3-array": {
+      "version": "3.2.5",
+      "license": "ISC",
+      "integrity": "sha512-Th8qGXoBalmWsstpkuhmBuTsBQIFqYOJtjlBvNVvBfJ8E3uYusBUwUR8HU20U0qKKQkgCvKyR1YjiozWadk5QA==",
+      "role": "graph"
+    },
+    "d3-binarytree": {
+      "version": "1.0.2",
+      "license": "MIT",
+      "integrity": "sha512-cElUNH+sHu95L04m92pG73t2MEJXKu+GeKUN1TJkFsu93E5W8E9Sc3kHEGJKgenGvj19m6upSn2EunvMgMD2Yw==",
+      "role": "graph"
+    },
+    "d3-color": {
+      "version": "3.1.1",
+      "license": "ISC",
+      "integrity": "sha512-lfab8x0Bj0UO7SNsY8dZSbNIA6ipbkE3X0NG9nqjCu6CfCHZseuDnOSJY7hidKrjpP++i1M2qT+FlAdPKYRilA==",
+      "role": "graph"
+    },
+    "d3-dispatch": {
+      "version": "3.0.2",
+      "license": "ISC",
+      "integrity": "sha512-sAzH4Y4nsLo8eSqw5jKiZt+LU2wZmL/qS+OkxQGjhwazB/D7TY34R/QK1eshfGr7cZEKymKZ/Haem7m+lu98Sg==",
+      "role": "graph"
+    },
+    "d3-force-3d": {
+      "version": "3.0.6",
+      "license": "MIT",
+      "integrity": "sha512-4tsKHUPLOVkyfEffZo1v6sFHvGFwAIIjt/W8IThbp08DYAsXZck+2pSHEG5W1+gQgEvFLdZkYvmJAbRM2EzMnA==",
+      "role": "graph"
+    },
+    "d3-format": {
+      "version": "3.1.3",
+      "license": "ISC",
+      "integrity": "sha512-+F+/49swqmGuQJmSKnVMIDH/QkEFV5li9QRj0xm/KhyAUBv099O5PrvpQFxBp24PYph17Mnvt9mjKQV0ii0nMA==",
+      "role": "build-only"
+    },
+    "d3-interpolate": {
+      "version": "3.0.2",
+      "license": "ISC",
+      "integrity": "sha512-IRzGU62DtxhvsnSTWMQIdnoZ6gA+BCWwBon1EJI6SjoN595799b6z/QRBzXfFhE8iupUPp3042yBNo0STPqnzQ==",
+      "role": "graph"
+    },
+    "d3-octree": {
+      "version": "1.1.0",
+      "license": "MIT",
+      "integrity": "sha512-F8gPlqpP+HwRPMO/8uOu5wjH110+6q4cgJvgJT6vlpy3BEaDIKlTZrgHKZSp/i1InRpVfh4puY/kvL6MxK930A==",
+      "role": "graph"
+    },
+    "d3-quadtree": {
+      "version": "3.0.2",
+      "license": "ISC",
+      "integrity": "sha512-9Lu9mqJKRbIk0d6mKDjpvPURaPdwHVK5CYbcdd0/4vBgz4ldz/7TIOse3kNERsByGNfld58KEco507AztJWyTQ==",
+      "role": "graph"
+    },
+    "d3-scale": {
+      "version": "4.0.3",
+      "license": "ISC",
+      "integrity": "sha512-66cWobCNzcMvlfoaDHCxuIv9TBUWG1BLOWdv9kHHFuCr1JdqAWPvTmsaEYDD5NRMyWZ5+7u0GqiCDfMXMqh3hg==",
+      "role": "graph"
+    },
+    "d3-scale-chromatic": {
+      "version": "3.1.1",
+      "license": "ISC",
+      "integrity": "sha512-lA5gfN2yMvmChubmptnDiBfeGpHD7Yb1EbvCz0TZE0WHXhyR6W2allPuhKtzV5ILQRqeOdefF0qYtERReLUBDg==",
+      "role": "graph"
+    },
+    "d3-selection": {
+      "version": "3.0.1",
+      "license": "ISC",
+      "integrity": "sha512-ODSf35vqCrlCfp7hrm0eZjvOosSXSYLjqvIlhMBV9q9VOx7EBJG6pc+uXBswEZNJgCGJ+qnKYcWutbZDIxe/Xg==",
+      "role": "graph"
+    },
+    "d3-time": {
+      "version": "3.1.1",
+      "license": "ISC",
+      "integrity": "sha512-Ze7rjrhMzdeulh0/hjcfFj7XLAHOfowtEMfsoG6DU866HPynQNW7Wfen6hzXcqKTv8XzxvF6Hzr5XD6bMHr2ug==",
+      "role": "build-only"
+    },
+    "d3-time-format": {
+      "version": "4.1.1",
+      "license": "ISC",
+      "integrity": "sha512-22XaqjyCjpqgda20erhsOjGmC3vvYwTNYniKAd45W5UWLDF43moeOuV9qYpRqobIlsnK0UhnKZjUUJm3VgORUA==",
+      "role": "build-only"
+    },
+    "d3-timer": {
+      "version": "3.0.2",
+      "license": "ISC",
+      "integrity": "sha512-1Il1aliroVSErrv5aulRBxAY+7+DnaoLIWGd1C6SsBTWDeobWiP/V69vwb8vT6abR1kKwaNe1196pmaQ1fK90A==",
+      "role": "graph"
+    },
+    "data-bind-mapper": {
+      "version": "1.0.3",
+      "license": "MIT",
+      "integrity": "sha512-QmU3lyEnbENQPo0M1F9BMu4s6cqNNp8iJA+b/HP2sSb7pf3dxwF3+EP1eO69rwBfH9kFJ1apmzrtogAmVt2/Xw==",
+      "role": "graph"
+    },
+    "elkjs": {
+      "version": "0.12.1",
+      "license": "EPL-2.0 OR GPL-3.0-or-later",
+      "integrity": "sha512-IhMYKHE4S2vtx0QrhBP3lYOIKDeIiJXBrdq9MGYkuB8ZHqhrBnHNfSUndjXFewrX1CPK8chwq+2NA0K0hliYuw==",
+      "role": "elk"
+    },
+    "esbuild": {
+      "version": "0.28.2",
+      "license": "MIT",
+      "integrity": "sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==",
+      "role": "tool"
+    },
+    "float-tooltip": {
+      "version": "1.8.0",
+      "license": "MIT",
+      "integrity": "sha512-9iixvzv6T0GQwXugQOdDBBzGCbMsPzpq2vnimyefcCnhDIjsKpPNqLiZ3WaeDBqjx6Uxt26I24ZW98H6SdYRnQ==",
+      "role": "graph"
+    },
+    "internmap": {
+      "version": "2.0.3",
+      "license": "ISC",
+      "integrity": "sha512-5Hh7Y1wQbvY5ooGgPbDaL5iYLAPzMTUrjMulskHLH6wnv/A+1q5rgEaiuqEjB+oxGXIVZs1FF+R/KPN3ZSQYYg==",
+      "role": "build-only"
+    },
+    "kapsule": {
+      "version": "1.16.3",
+      "license": "MIT",
+      "integrity": "sha512-4+5mNNf4vZDSwPhKprKwz3330iisPrb08JyMgbsdFrimBCKNHecua/WBwvVg3n7vwx0C1ARjfhwIpbrbd9n5wg==",
+      "role": "graph"
+    },
+    "lodash-es": {
+      "version": "4.18.1",
+      "license": "MIT",
+      "integrity": "sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A==",
+      "role": "graph"
+    },
+    "ngraph.events": {
+      "version": "1.4.0",
+      "license": "BSD-3-Clause",
+      "integrity": "sha512-NeDGI4DSyjBNBRtA86222JoYietsmCXbs8CEB0dZ51Xeh4lhVl1y3wpWLumczvnha8sFQIW4E0vvVWwgmX2mGw==",
+      "role": "graph"
+    },
+    "ngraph.forcelayout": {
+      "version": "3.3.1",
+      "license": "BSD-3-Clause",
+      "integrity": "sha512-MKBuEh1wujyQHFTW57y5vd/uuEOK0XfXYxm3lC7kktjJLRdt/KEKEknyOlc6tjXflqBKEuYBBcu7Ax5VY+S6aw==",
+      "role": "graph"
+    },
+    "ngraph.graph": {
+      "version": "20.1.2",
+      "license": "BSD-3-Clause",
+      "integrity": "sha512-W/G3GBR3Y5UxMLHTUCPP9v+pbtpzwuAEIqP5oZV+9IwgxAIEZwh+Foc60iPc1idlnK7Zxu0p3puxAyNmDvBd0Q==",
+      "role": "graph"
+    },
+    "ngraph.merge": {
+      "version": "1.0.0",
+      "license": "MIT",
+      "integrity": "sha512-5J8YjGITUJeapsomtTALYsw7rFveYkM+lBj3QiYZ79EymQcuri65Nw3knQtFxQBU1r5iOaVRXrSwMENUPK62Vg==",
+      "role": "graph"
+    },
+    "ngraph.random": {
+      "version": "1.2.0",
+      "license": "BSD-3-Clause",
+      "integrity": "sha512-4EUeAGbB2HWX9njd6bP6tciN6ByJfoaAvmVL9QTaZSeXrW46eNGA9GajiXiPBbvFqxUWFkEbyo6x5qsACUuVfA==",
+      "role": "graph"
+    },
+    "polished": {
+      "version": "4.3.1",
+      "license": "MIT",
+      "integrity": "sha512-OBatVyC/N7SCW/FaDHrSd+vn0o5cS855TOmYi4OkdWUMSJCET/xip//ch8xGUvtr3i44X9LVyWwQlRMTN3pwSA==",
+      "role": "graph"
+    },
+    "preact": {
+      "version": "11.2.0",
+      "license": "MIT",
+      "integrity": "sha512-/HfHI/7N84e6GrWBJ3J280z3mLaRJiDcSvj/A+y/4AbLnND/1UlGHe1sR6oYuTGwId0nP7dqDU9OnLxMPZ7xBg==",
+      "role": "graph"
+    },
+    "three": {
+      "version": "0.187.0",
+      "license": "MIT",
+      "integrity": "sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA==",
+      "role": "graph"
+    },
+    "three-forcegraph": {
+      "version": "1.43.6",
+      "license": "MIT",
+      "integrity": "sha512-fayF9Cn6XfSUJOcKUcJ1tg8EQEHP9X3wELzNX/Ik3TxnbHTfYuEFspSld7GvK8RwEpsyoJaPbfEGgMTJoiywYg==",
+      "role": "graph"
+    },
+    "three-render-objects": {
+      "version": "1.45.0",
+      "license": "MIT",
+      "integrity": "sha512-+5UX3imCtvrIiKFL0Lcln9lhdcCi+Qs1K9Y2F59+LNubmlgVbtldqCDqO8DTfZNEoUzHAgyrNwvguy45CWCTfQ==",
+      "role": "graph"
+    },
+    "tinycolor2": {
+      "version": "1.6.0",
+      "license": "MIT",
+      "integrity": "sha512-XPaBkWQJdsf3pLKJV9p4qN/S+fm2Oj8AIPo1BTUhg5oxkvm9+SVEGFdhyOz7tTdUTfvxMiAs4sp6/eZO2Ew+pw==",
+      "role": "graph"
+    }
+  }
+}

@@ -1,5 +1,11 @@
 # Security boundaries
 
+## Execution and evidence
+
+Only Read is pre-approved. The host controls Python execution, project and export writes, loopback listeners, selected catalog connections and credentials separately. Sample and smoke commands use local Python entry points with limited environments. Documents and model output cannot grant authority. Host verification covers each approved source and month. Expose only reviewed, scoped data.
+
+Install requirements.txt in the same environment. The isolated PDF process has a 20-second timeout, a 512 MiB process limit, a 2,000-page cap, a 16 MiB expanded page check and a 16 MiB reply limit. It uses a Windows Job Object or RLIMIT_AS where supported. Missing isolation, outdated dependencies, parser failure or exhausted budgets stop the import and retain the previous material. Split the document or supply reviewed text. These controls bound resources without providing a full OS sandbox. Source records and notices accompany the offline graph components in workbench/static/vendor.
+
 **Offline question delivery**　Run [`python scripts/close.py field`](references/commissioning.md) inside a trusted host. The host authenticates callers, scopes the entire snapshot, verifies the origin of approvals and independent records, and selects the current package, release and grant. Keep paths, SQL and grants under host control. A matching hash alone cannot establish identity, authority or the independence of two readings.
 
 Keep the batch, application, `run` diagnostics, `review.json` and `release.json` private. They may expose business keys, evidence or results for other capabilities. Review the contents of each `value` projection before granting access. Share only the authorized `ask` response. The offline checks do not enforce production access controls.

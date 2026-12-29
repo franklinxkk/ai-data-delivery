@@ -131,12 +131,20 @@ def expand(notes, sem, know, confirm):
 
 
 class Preview:
-    """Run normal edit guards on an isolated in-memory document. No DB callback is needed for edit."""
-    def __init__(self, document):
+    """Evaluate the same historical guards without publishing any preview state."""
+    def __init__(self, document, store):
         self.document = document
+        self.store = store
 
     def knowledge_change(self, req, summary, mutate):
-        result = mutate(self.document, None)
+        with self.store.connect() as db:
+            db.execute("BEGIN")
+            try:
+                if db.execute("SELECT max(revision) FROM revisions").fetchone()[0] != req["revision"]:
+                    raise Conflict("Project changed / 项目已更新，请刷新预览")
+                result = mutate(self.document, db)
+            finally:
+                db.rollback()
         sem, know = containers(self.document)
         inspection = inspect_model(sem["assets"], know["sources"], asset_ids=result["asset_ids"])
         from workbench.replay import applicable, context_boundaries
@@ -176,7 +184,7 @@ def main(argv=None):
         req = {"revision": state["revision"], "operation_id": operation, "asset": rows, "confirm": args.confirm}
         if args.expect_grain is not None:
             req["expected_grain"] = args.expect_grain
-        backend = Preview(state["document"]) if args.preview else store
+        backend = Preview(state["document"],store) if args.preview else store
         result = KnowledgeService(backend).edit(req)
         print(json.dumps({"ok": True, "mode": "preview" if args.preview else "saved", "operation_id": operation,
                           "revision": result["revision"], "capture": summary, "result": result}, ensure_ascii=False))

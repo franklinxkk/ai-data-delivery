@@ -94,7 +94,7 @@ def _lookup(state, question, period, path, proof):
         return dict(status="unavailable", reason="object model not retained")
     result = handoff.recall(state, [], period=period, question=question)["lookup"]
     ref = _binding(model, path)
-    if ref:
+    if ref and result.get("via")!="retired_alias":
         if result["status"] == "not_found":
             result = handoff.recall(state, [], period=period, question=ref)["lookup"]
             result["via"] = "path"

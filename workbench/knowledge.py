@@ -131,6 +131,8 @@ def check_evidence(evidence, sources, required=True):
         if not isinstance(ev, dict) or not str(ev.get("quote") or "").strip():
             raise ValueError("依据需要可核对的原文片段或声明正文")
         if ev.get("type") == "manual":
+            if set(ev).intersection({"source_id","revision","fragment_id","extraction_id"}):
+                raise ValueError("请将人工声明和原文位置拆成两条依据")
             if not ev.get("actor"):
                 raise ValueError("操作者声明缺少记录主体")
             continue
@@ -223,6 +225,60 @@ def validate_graph(assets, sources, *, previous=None, reasserted=()):
 
 def meaningful(asset):
     return {k: v for k, v in asset.items() if k not in {"updated", "confirmed_at", "confirmed_by", "review_note", "status"}}
+
+
+def _alias_claims(sem, *, include_review=False):
+    """Use reader normalization. A name can also become the target of a retired alias."""
+    from workbench.semantic_package import _normalized_text
+    claims, aliases = {}, set()
+    for a in sem.get("assets", []):
+        if a.get("status") != "confirmed" and not (include_review and a.get("status") == "needs_review"):
+            continue
+        scope = a.get("scope", "")
+        if isinstance(scope, str):
+            scope = _normalized_text(scope)
+        namespace = [a["kind"], _normalized_text(a.get("domain", "")), scope]
+        for i, label in enumerate([a["name"], *a.get("aliases", [])]):
+            key = encode([*namespace, _normalized_text(label)])
+            claims.setdefault(key, set()).add(a["id"])
+            if i and a["status"] == "confirmed":
+                aliases.add(key)
+    return claims, aliases
+
+
+def _guard_aliases(db, before, after, revision, *, undo=False):
+    """Remember first confirmed bindings across edits, retirement, undo and older project imports."""
+    previous, _ = _alias_claims(before, include_review=True)
+    current, aliases = _alias_claims(after, include_review=True)
+    if not current or previous == current:
+        return
+    # The project transaction owns the cache. Initial upgrade scans only local revisions,
+    # future checks catch up from the last reviewed revision, including intervening restores.
+    row = db.execute("SELECT value FROM project_meta WHERE key='alias_owners_v1'").fetchone()
+    checkpoint, owners = json.loads(row["value"]) if row else (-1, {})
+    for stored in db.execute("SELECT document FROM revisions WHERE revision>? ORDER BY revision", (checkpoint,)):
+        old = json.loads(stored["document"]).get("model", {}).get("semantic", {})
+        claims, terms = _alias_claims(old)
+        for key in terms:
+            owners.setdefault(key, sorted(claims[key]))
+    redirects = after.get("redirects", {})
+    for key, ids in current.items():
+        if key not in owners or previous.get(key) == ids:
+            continue
+        original = {redirects.get(ref, ref) for ref in owners[key]}
+        # Undo of a merge restores the vanished identity's primary name, which the
+        # merge had added to the survivor as an alias. Restore its reservation too.
+        if undo and any(before.get("redirects", {}).get(ref) in original for ref in ids):
+            owners[key] = sorted(ids)
+            continue
+        if original.isdisjoint(ids):
+            label = json.loads(key)[-1]
+            raise Conflict(f"Alias reassignment / 别名「{label}」原属 {sorted(original)}，不能直接转给 {sorted(ids)}。"
+                           "请沿用原有身份、改用新名称，或核实同义后通过合并保留身份跳转。")
+    for key in aliases:
+        owners.setdefault(key, sorted(current[key]))
+    db.execute("INSERT OR REPLACE INTO project_meta(key,value) VALUES ('alias_owners_v1',?)",
+               (encode([revision, owners]),))
 
 
 def separation_identity(asset):
@@ -322,6 +378,8 @@ class KnowledgeService:
                     reasserted.add(result["asset_id"])
             validate_graph(sem["assets"], know["sources"], previous=(before_sem["assets"], before_know["sources"]),
                            reasserted=reasserted)
+            if before_sem["assets"] != sem["assets"]:
+                _guard_aliases(db, before_sem, sem, req["revision"] + 1, undo="reverted_revision" in result)
             from workbench.scenario_contract import change_event
             event = change_event(before_sem, before_know, sem, know, req["revision"] + 1, summary)
             if event:
@@ -552,6 +610,10 @@ class KnowledgeService:
         if self.progress:
             self.progress("parsed", status=parsed["status"], tables=len(parsed.get("structure", {}).get("tables", [])),
                           warnings=len(parsed.get("warnings", [])))
+        if parsed["format"] == "pdf" and (parsed["status"] in {"failed", "needs_conversion"} or not parsed["fragments"]):
+            # A failed extraction must not replace the current source or invalidate its citations.
+            reason = " ".join(parsed["warnings"][:2])
+            raise ValueError(f"{filename}: PDF import stopped / PDF 未导入，已有来源未改变。{reason}")
         source_key = req.get("source_key")
         tables = parsed.get("structure", {}).get("tables", [])
         if not tables and (req.get("seed_draft") or source_key is not None):

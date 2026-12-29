@@ -58,6 +58,40 @@ def items(rows):
     return out
 
 
+def source_kind(doc):
+    # A label is never an attestation. Legacy articles stay unclassified.
+    kind = doc.get('kind', doc.get('type', 'unclassified'))
+    require(kind in ('unclassified','manual','inference','policy','document','original')
+            and doc.get('type',kind)==kind, 'invalid evidence kind '+doc['id'])
+    if 'binding' in doc or doc['id'].startswith('ev_') and re.fullmatch('ev_[a-f0-9]{32}', doc['id']):
+        binding = doc.get('binding')
+        require(type(binding) is dict and type(binding.get('group')) is str,'missing evidence binding')
+        unbound = {k:v for k,v in doc.items() if k!='id'}
+        unbound['binding'] = {k:v for k,v in binding.items() if k!='group'}
+        require(doc['id']=='ev_'+digest(unbound)[:32],'changed evidence binding '+doc['id'])
+        require(kind=='inference' or kind==('manual' if binding['basis']=='operator_statement' else
+                'original' if binding['requirement']=='original' else 'document'),'evidence origin changed')
+    return kind
+
+
+def node_parameters(form, node):
+    # Cutoff dates participate in row selection before SQL is evaluated.
+    return parameter_names(node) | {spec['cutoff'] for table in node['depends']
+                                    if 'cutoff' in (spec:=form.get('evidence',{}).get(table,{}))}
+
+
+def requirements(form, node, rules):
+    """Key a review to a direct source or a calculation parameter, not to its current value."""
+    require(type(rules) is dict,'expected evidence requirements for '+node['id'])
+    if not rules:
+        return rules
+    allowed = set(node['sources']) | {':'+p for p in node_parameters(form,node)}
+    for ref,level in rules.items():
+        require(ref in allowed and level in ('original','document','policy','confirmed'),
+                'invalid evidence requirement '+node['id']+' '+str(ref))
+    return rules
+
+
 def inspect(assets):
     """Preserve source identities, surface unusable edges and nulls before commissioning."""
     ident(assets['project'])
@@ -65,6 +99,7 @@ def inspect(assets):
     docs = items(assets['documents'])
     require(objects and docs, 'missing authorized catalog or knowledge')
     for key, d in docs.items():
+        source_kind(d)
         period(d['month'])
         require(all(isinstance(d[k], str) and d[k].strip() for k in ('title','text','version')), 'empty clause '+key)
     schema = []
@@ -132,12 +167,9 @@ def lineage(form,month):
     rules = active(form,month)
     result = {}
     for n in form['nodes']:
-        names = parameter_names(n)
+        names = node_parameters(form,n)
         sources = set(n['sources'])
         for k in n['depends']:
-            cutoff = form.get('evidence',{}).get(k,{}).get('cutoff')
-            if cutoff:
-                names.add(cutoff)
             if k in result:
                 names.update(result[k]['parameters'])
                 sources.update(result[k]['sources'])
@@ -248,6 +280,14 @@ def plan(form, assets):
     nodes = items(form['nodes'])
     tables = items(assets['objects'])
     docs = items(assets['documents'])
+    def complete_sets(ids):
+        groups = {}
+        for sid in ids:
+            doc = docs[sid]
+            if 'binding' in doc:
+                groups.setdefault(doc['binding']['group'],set()).add(sid)
+        require(all(digest(sorted(members))==group for group,members in groups.items()),
+                'incomplete semantic evidence set; include every required article')
     require(nodes and not {x.lower() for x in tables}.intersection(x.lower() for x in nodes), 'node absent or shadows asset')
     evidence_contract(form,tables)
     params = form.get('parameters', {})
@@ -264,12 +304,15 @@ def plan(form, assets):
             require(not prev or r['since']>previous.get('until',''), 'overlapping temporary interval '+key)
             previous = r
             require(r['since']>prev and number(r['value']) and docs[r['source']]['month']<=r['since'], 'invalid parameter revision '+key)
+            complete_sets([r['source']])
             prev = r['since']
     known = set(tables)
     for key, n in nodes.items():
-        require(set(n)<={'id','name','description','grain','fields','sources','depends','sql','source','select','where','group','measures'},
+        require(set(n)<={'id','name','description','grain','fields','sources','depends','sql','source','select','where','group','measures','requires'},
                 'unsupported mapping property '+key)
         require(n['name'] and n['description'] and n['fields'] and n['sources'] and set(n['sources'])<=docs.keys(), 'missing meaning/source '+key)
+        requirements(form,n, n.get('requires',{}))
+        complete_sets(n['sources'])
         require(n['depends'] and set(n['depends'])<=known, 'forward or missing dependency '+key)
         require(isinstance(n['grain'],list) and set(n['grain'])<=n['fields'].keys(), 'unknown grain '+key)
         for c, meaning in n['fields'].items():
@@ -456,7 +499,7 @@ def amend(model, original, doc, parameter, value, checks, until=None):
     nodes = plan(form,assets)
     changed = set()
     for k,n in nodes.items():
-        if parameter in parameter_names(n) or any(form.get('evidence',{}).get(p,{}).get('cutoff')==parameter for p in n['depends']) or changed.intersection(n['depends']):
+        if parameter in node_parameters(form,n) or changed.intersection(n['depends']):
             changed.add(k)
     require(changed, 'parameter has no consumer')
     archived = [c for c in form.get('checks',[]) if c['node'] in changed and applies(c['month'])]

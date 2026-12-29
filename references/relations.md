@@ -76,4 +76,26 @@ runtime 仅供可信宿主使用，含运行代码、模型、摘要和校准信
 
 宿主在每次请求时按当前知识库更新 documents，也可设置 withdrawn 为已下架的文档 ID 数组。禁止把未审定正文复制到持久字段、备注或描述中。依赖被撤条款的节点月份不可查询，目录 node.availability[月份] 指明是否可用。其他月份和其他节点单独查询。旧宿主若不更新可见范围则离线服务不能感知上游撤回。
 
-query 的 grain 是输出分组列，明细按 period 和源业务键标识，使用 columns 投影时如需定位明细应显式保留这些列，source_grain 是源业务粒度。evidence 按月返回有效来源、版本和实际参数，receipt 绑定请求及本次结果。让宿主直接按 evidence 生成说明。再次使用时用 {"op":"validate","request":原始查询对象,"receipt":"查询摘要","citations":{"2026-01":["d1"]}} 核对每月全部来源，ID 升序。此处只查一月。若另查二月且当月更正 d2 已生效，则二月引用为 ["d1","d2"]。需校验每笔参与组合的请求。失败后停止展示旧结论，重新查目录、计算并生成说明。接口重新核算，并不审核自由文本是否忠实，摘要不代替身份认证或签署。独立本地计算仍需核对取数集合、分子、分母和解释。
+query 的 grain 是输出分组列，明细按 period 和源业务键标识，使用 columns 投影时如需定位明细应显式保留这些列，source_grain 是源业务粒度。evidence 按月返回有效来源、版本和实际参数，receipt 绑定请求及本次结果。让宿主直接按 evidence 生成说明。仅有未分类旧材料时，再次使用可用 {"op":"validate","request":原始查询对象,"receipt":"查询摘要","citations":{"2026-01":["d1"]}} 核对每月全部来源，ID 升序。此处只查一月。若另查二月且当月更正 d2 已生效，则二月引用为 ["d1","d2"]。需校验每笔参与组合的请求。失败后停止展示旧结论，重新查目录、计算并生成说明。接口重新核算，并不审核自由文本是否忠实，摘要不代替身份认证或签署。独立本地计算仍需核对取数集合、分子、分母和解释。
+
+
+## 0.21.3 · 证据如何约束接手 Agent
+
+1. 项目经理确认每个对象或参数需要的依据。采集时可在对象 properties 设 evidence_requirement 为 document 或 original。只有文档原文能满足前者，后者还需宿主另验原件。人工口述保留为声明。未分类资料延续旧的查询用途，不能据此宣称核过原件。
+2. 从已确认的语义包执行 `python scripts/semantic_read.py --package definitions.zip articles --id abnormal --month 2026-01`。首月由负责人核定。将返回的 documents 原样并入宿主授权资产，sources 整组用于对应节点。读包器带出依赖、来源、原话、期间和快照，不签发批准。按最小授权选择对象，供 document 接口读取的内容在接入前就要裁剪。不得删去不利依据。来源不能覆盖整月时需重新划清适用范围。
+3. 直接接入知识库时由宿主登记每份文档的 kind。manual 是口述，document 是可定位材料，policy 是制度，original 是待核原始凭证，inference 是推断。声明类型本身不能放行。节点可设 `"requires":{"receipt":"original",":cap":"policy"}`，前者绑定 sources 中的文档 ID，后者绑定该节点实际使用的参数。表的收件截止参数也参与判定。例如读取凭证表的节点用 `":closing":"policy"` 要求截止日有制度依据。下游节点自动继承，区域等关联维度若也要求原件，则在维度节点单独登记。临时变更按该月实际来源重验。宿主也可在授权中用 `"requires":{"pay":{"receipt":"original"}}` 增加约束。上下游和关联两侧同时适用。
+4. 宿主从受信系统核验后，在 grant.attestations 按文档 ID 记录核验，绑定文档摘要、类型、月份、核验记录编号和可选的到期秒数。摘要为 ontology.digest(doc)，对应 catalog 文档的 digest。编号对应实际审批记录，身份认证、独立取证及回收仍由宿主执行。不得让消费 Agent 填写授权。示例中的摘要仅为占位符。
+
+```json
+{"attestations":{"receipt":{"kind":"original","digest":"<reviewed document digest>","months":["2026-01"],"reference":"review-17"}}}
+```
+
+通过核验的口述只满足 confirmed。document 接受已核文档、制度或原件。policy 与 original 各自限定同类，推断不得用于正式出数。缺少必要核验时，目录只将相关节点月份标为不可用，query 不返回该请求的部分数值。分开查询未受影响的目标，说明缺少哪项凭据。单独获准查看材料和原表不等于允许绕过核验自行发布结论。
+
+消费端逐月从 evidence 读取 proof、sources 和 parameters。展示时将原 query、receipt、每月完整 citations 及原样 claims 一并提交 validate。类型变动、说明冒充原件、撤回、过期或复核记录变化都要重新查询。无类型旧资料在 claims 显示 unclassified，兼容原有的仅来源校验。升级后旧回执须刷新。系统核对结构化证据与结果，宿主必须依据这些字段生成证据说明，无法验证任意自由文字。
+
+示例为一月的单一凭证。实际提交时按查询返回的所有月份和来源填写。
+
+```json
+{"op":"validate","request":{"op":"query","node":"paid","months":["2026-01"]},"receipt":"<query receipt>","citations":{"2026-01":["receipt"]},"claims":{"2026-01":{"receipt":"original"}}}
+```

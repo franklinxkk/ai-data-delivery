@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.21.3
+
+- Preserve approved aliases across handoffs and retired names. Review a monthly reassignment against the old and new fields, a new citation and the exact approved release.
+- Separate operator statements from extracted quotations. Require host attestations for typed evidence through dependencies, dated parameters, joins and receipt validation.
+- Pin pypdf 7.4.2 and parse PDFs in a resource-limited child process. Limit credentials inherited by demo and self-test processes. Verify graph assets against locked sources and notices.
+- Legacy relations/2 inputs remain readable. Rebuild delivered runtimes, refresh approvals and reissue query receipts. Unclassified evidence cannot establish original-record status.
+
+### 中文
+
+- 月结交接和知识工作台延续别名归属，避免删除后悄悄改绑。月结迁移须单独核对新旧字段、依据及获准发布记录。
+- 拆分人工声明、原文摘录及原件核验。逐月检查相关依赖、参数和关联对象，复用结论时重新验证证据类型与回执。
+- PDF 升级至 pypdf 7.4.2，独立进程限制资源。收紧自检和演示子进程环境，核验图组件来源与许可。
+- 兼容原 relations/2 输入。旧服务需重建、重新授权并刷新回执。未分类的旧资料无法证明原件已核。
+
 ## 0.21.2
 
 - Add a community ZIP with `SKILL.md` at the root alongside the folder-based installer. Both layouts use the same payload and build manifest. The packaging allowlist now names each workbench asset.

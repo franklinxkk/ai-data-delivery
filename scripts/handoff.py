@@ -5,12 +5,14 @@ import copy
 import re
 import unicodedata
 import business
-from flow import fingerprint, require, text
+from flow import fingerprint, require, shape, text
 
 def expand(task,old,root,state):
     """Normalize user deltas before validation; never update the source object in place."""
     if "aliases" in task:
         require("objects" in task or (old and "objects" in old),"aliases require an object job")
+    if "alias_moves" in task:
+        require(old and "aliases" in task, "alias_moves require a correction with aliases")
     if "on" in task:
         require(old and "base" not in task and task.pop("on")==state["revision"],
                 "stale handoff, resume against the last published receipt")
@@ -74,6 +76,10 @@ def describe(task,links):
         require(isinstance(aliases,dict) and aliases,
                 "aliases require a mapping of object.field to approved names in an object job")
         decision["aliases"]=aliases
+    if "alias_moves" in task:
+        moves=task.pop("alias_moves")
+        require(isinstance(moves,list) and moves,"supply reviewed alias_moves")
+        decision["alias_moves"]=moves
     return decision
 
 
@@ -81,8 +87,33 @@ def _normalize(value):
     return unicodedata.normalize("NFKC",value).casefold().strip()
 
 
-def _aliases(objects,prior,updates):
-    """An update replaces the list for one field. Never transfer a name to a different field."""
+def _owners(aliases):
+    groups=defaultdict(set)
+    for ref,labels in aliases.items():
+        for label in labels:
+            groups[_normalize(label)].add(ref)
+    return {label:sorted(refs) for label,refs in groups.items()}
+
+
+def _reserved(state,prior):
+    """Retirement is not a release. Recover earlier names even from fully restated models."""
+    owners=_owners(prior.get("aliases",{}))
+    if state:
+        # Follow publication ancestry, not effective periods or dictionary iteration order.
+        key=state["active"]
+        seen=set()
+        while key:
+            require(key not in seen and key in state["versions"],"restore the complete alias history")
+            seen.add(key)
+            model=state["versions"][key]
+            for name,refs in _owners(model.get("compilation",{}).get("aliases",{})).items():
+                owners.setdefault(name,refs)
+            key=model.get("parent")
+    return owners
+
+
+def _aliases(objects,prior,updates,*,state=None,moves=(),evidence=None):
+    """Replace a field's names. A changed owner requires a separately approved, cited move."""
     refs={f"{name}.{key}" for name,obj in objects.items() for key in obj.get("fields",{})}
     aliases={k:v for k,v in prior.get("aliases",{}).items() if k in refs}
     for ref,labels in updates.items():
@@ -94,10 +125,30 @@ def _aliases(objects,prior,updates):
             aliases[ref]=[label.strip() for label in labels]
         else:
             aliases.pop(ref,None)
+    reserved=_reserved(state,prior)
+    reviewed={}
+    for move in moves:
+        keys="label from to reviewer cite"
+        shape(move,keys,keys,"alias move")
+        require(all(text(move[k]) for k in ("label","reviewer","cite")),
+                "supply alias label, reviewer and new evidence ID")
+        label=_normalize(move["label"])
+        require(label not in reviewed,f"{label}: duplicate alias move")
+        require(move["cite"] in (evidence or {}) and label in _normalize(evidence[move["cite"]][1]),
+                f"{label}: cite a new reviewed passage naming the alias")
+        reviewed[label]=move
+    for label,refs in _owners(aliases).items():
+        original=reserved.get(label,[])
+        if original and not set(refs)<=set(original):
+            move=reviewed.pop(label,None)
+            require(move and move["from"]==original and move["to"]==refs,
+                    f"{label}: alias reserved for {original}, requested {refs}. "
+                    "Keep the original binding or supply a reviewed alias_moves entry.")
+    require(not reviewed,f"unmatched alias move: {sorted(reviewed)}")
     return aliases
 
 
-def build_record(compiler,old,objects,task,spec,change):
+def build_record(compiler,old,objects,task,spec,change,*,state=None):
     """Pins are integrity checks, not a trust boundary. Compiler changes force revalidation."""
     prior=(old or {}).get("compilation",{})
     same=compiler==prior.get("compiler")
@@ -126,7 +177,14 @@ def build_record(compiler,old,objects,task,spec,change):
         pins[name]=pin(obj,node)
     result=dict(compiler=compiler,pins=pins,compiled=rebuilt,reused=sorted(retained),
                 revalidated=sorted(checked),decision=change)
-    aliases=_aliases(objects,prior,change.get("aliases",{}))
+    aliases=_aliases(objects,prior,change.get("aliases",{}),state=state,
+                     moves=change.get("alias_moves",()),evidence=task.get("evidence"))
+    before=_owners(prior.get("aliases",{}))
+    after=_owners(aliases)
+    edits=[dict(label=k,before=before.get(k,[]),after=after.get(k,[]))
+           for k in sorted(before.keys()|after.keys()) if before.get(k)!=after.get(k)]
+    if edits:
+        change["alias_changes"]=edits
     if aliases:
         result["aliases"]=aliases
     return result
@@ -157,6 +215,9 @@ def record(model,prior,job,month,impact,changed):
                         edits=decision["edits"],links=decision["links"],added=decision["added"],
                         params=decision["params"],citations=decision["sources"],
                         candidates=impact.get("affected_outputs",[]),restated=changed_paths))
+    for key in ("alias_changes","alias_moves"):
+        if key in decision:
+            entries[-1][key]=decision[key]
     return entries
 
 
@@ -215,7 +276,7 @@ def _inputs(model,obj,expr):
                 yield dictionary[ref]["label"],"@"+ref
 
 
-def _lookup(model,entries,body):
+def _lookup(model,entries,body,*,state=None):
     """Build an ephemeral field index from this model only. Never infer a new binding."""
     meta=model.get("business",{})
     aliases=model.get("compilation",{}).get("aliases",{})
@@ -233,11 +294,13 @@ def _lookup(model,entries,body):
     origins=defaultdict(dict)
     sources={}
     qualified=set()
+    def contains(label):
+        return label in tokens if _TOKEN.fullmatch(label) else label in query
     def add(label,source,weight,*,explicit=False):
         label=_normalize(label)
         if not label:
             return
-        if explicit and (label in tokens if _TOKEN.fullmatch(label) else label in query):
+        if explicit and contains(label):
             exact[ref].add(label)
             origins[ref][label]=source
         for term in terms & _terms(label):
@@ -272,6 +335,27 @@ def _lookup(model,entries,body):
                     add(quote,tag,1)
             sources[ref]=direct or cites
     result=dict(model=model["revision"],candidates=[])
+    if state and not qualified:
+        # A retired alias must not silently fall through to an unrelated phrase in old evidence.
+        # Use only this edition's ancestors. A longer active alias remains usable.
+        history=_reserved(dict(state,active=model["revision"]),model.get("compilation",{}))
+        current=_owners(aliases)
+        matched=[name for name in current if contains(name)]
+        retired=[name for name in history if name not in current and contains(name)
+                 and not any(name in label for label in matched)]
+        if retired:
+            return dict(result,via="retired_alias",status="not_found",retired=sorted(retired),
+                        next="Retired alias. Specify object.field or a current reviewed name.")
+    # Keep reviewed transfers visible in brief as well as resume, including later handoffs.
+    moves=[]
+    for entry in entries:
+        for move in entry.get("alias_moves",[]):
+            label=_normalize(move["label"])
+            if any(label in words for words in exact.values()):
+                source=model["sources"][move["cite"]]
+                moves.append(dict(move,since=entry["since"],file=source["file"],line=source["line"]))
+    if moves:
+        result["alias_moves"]=moves
     if qualified or exact:
         picked=sorted(qualified or exact)
         result["via"]="identifier" if qualified else "exact"
@@ -334,13 +418,17 @@ def recall(state,ids,notice=None,period=None,proof=False,*,question=None):
                  params=entry["params"],restated=entry["restated"])
         if entry.get("legacy"):
             row["legacy_visible_only"]=entry["visible"]
+        if "alias_changes" in entry:
+            row.update(alias_changes=entry["alias_changes"],citations=entry["citations"])
+            if "alias_moves" in entry:
+                row["alias_moves"]=entry["alias_moves"]
         if proof:
             version=state["versions"][entry["model"]]
             row["sources"]={k:version["sources"][k] for k in entry["citations"]}
         summary["decisions"].append(row)
         if entry["model"]==revision:break
     if body:
-        lookup=_lookup(model,entries,body)
+        lookup=_lookup(model,entries,body,state=state)
         summary["lookup"]=lookup
         if lookup["status"]=="matched":
             selected.add(lookup["candidates"][0]["field"])

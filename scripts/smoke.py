@@ -3,6 +3,7 @@
 import argparse
 from importlib.util import find_spec
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -13,8 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def run_cli(script, arguments, directory):
+    if script not in {"knowledge.py", "semantic_read.py"}:
+        raise ValueError("Unexpected self-test command")
     command = [sys.executable, "-B", "-X", "utf8", str(ROOT / "scripts" / script), *arguments]
-    process = subprocess.run(command, cwd=directory, capture_output=True, encoding="utf-8", timeout=60)
+    env = {k:os.environ[k] for k in ("SystemRoot","TEMP","TMP","TMPDIR","LANG","LC_ALL") if k in os.environ}
+    process = subprocess.run(command, cwd=directory, env=env, capture_output=True, encoding="utf-8", timeout=60)
     if process.returncode:
         raise ValueError((process.stdout or process.stderr).strip() or f"{script} exited {process.returncode}")
     return json.loads(process.stdout)

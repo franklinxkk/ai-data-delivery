@@ -19,5 +19,8 @@
     }
   },
   "bundle_sha256": "e70194ee1ed7c5e768b20d651517b598c41f6f767bc56ec7cea72076d051948d",
-  "notices": "force-graph-3d-LICENSE.txt"
+  "notices": "force-graph-3d-LICENSE.txt",
+  "license": "MIT",
+  "upstream_commit": "cf4c8d7f1e2173763fb221c8575dc7139d11881e",
+  "notices_sha256": "11a970bcb4e40a06a8902624bfe0c3c9f6b94e8ecfb28fc28238f681cf379f23"
 }

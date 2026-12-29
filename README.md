@@ -1,12 +1,14 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.21.2
+# AI Data Delivery · 0.21.3
 
-[简体中文](README.zh-CN.md) · [Download](https://github.com/franklinxkk/ai-data-delivery/releases/tag/v0.21.2) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+[简体中文](README.zh-CN.md) · [Download](https://github.com/franklinxkk/ai-data-delivery/releases) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 **Give the next Agent the calculation, the evidence and the conditions that make an answer unsafe to reuse.**
 
 AI Data Delivery helps FDEs, project managers and data teams turn schemas, interviews and policies into an executable business ontology. When a rule changes, trace the affected periods and hand off a read-only query interface that works without the original chat.
+
+**Upgrading to 0.21.3**　Retain snapshots and handoff history. Refresh pinned dependencies and rebuild delivered runtimes. Review changes of [alias ownership](references/history.md) separately. Bind [monthly evidence](references/relations.md) through the host before answering original-record questions.
 
 ## Try a handoff
 

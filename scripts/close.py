@@ -193,7 +193,7 @@ def pack(args):
         extensions["business"]=meta
     if objects:
         compiler = fingerprint([file_hash(m.__file__) for m in (f,concepts,business,ingest_ddl,handoff)])
-        extensions["compilation"]=handoff.build_record(compiler,old,objects,task,spec,decision)
+        extensions["compilation"]=handoff.build_record(compiler,old,objects,task,spec,decision,state=state)
         extensions["objects"] = objects
     job = sign(dict(format=FORMAT, spec=spec, views=views, sources=sources, parent=parent, start=start,
                     since=since, allow=allow, runner=file_hash(__file__), engine=file_hash(f.__file__),
@@ -204,7 +204,12 @@ def pack(args):
         shutil.copyfile(f.__file__, stage / "flow.py")
         for module in SUPPORT:
             shutil.copyfile(module.__file__, stage / (module.__name__+".py"))
-        return {"release": job["revision"], "since": since, "consumers": list(views)}
+        receipt={"release": job["revision"], "since": since, "consumers": list(views)}
+        if "alias_changes" in decision:
+            receipt.update(alias_changes=decision["alias_changes"],citations=decision["sources"])
+        if "alias_moves" in decision:
+            receipt["alias_moves"]=decision["alias_moves"]
+        return receipt
     return atomic_dir(args.dest, publish)
 
 
@@ -489,7 +494,12 @@ def evaluate(args, job, prior, control, policy, db):
     if change:
         require(job["parent"] == prior["revision"], "stale patch, use latest state")
         require(job["since"] in [*periods, month], "effective month outside retained history")
-        require(policy == {"effective_from":job["since"] + "-01"},
+        expected={"effective_from":job["since"] + "-01"}
+        if job.get("compilation",{}).get("decision",{}).get("alias_moves"):
+            require(isinstance(policy,dict) and policy.get("alias_release")==job["revision"],
+                    "review alias moves and provide the approved release in policy.alias_release")
+            expected["alias_release"]=job["revision"]
+        require(policy == expected,
                 "effective_from conflicts with reviewed correction, request corrected notice")
     else:
         require(policy is None, "unexpected policy, review and pack an amendment first")
@@ -608,13 +618,19 @@ def close(args):
             write(stage / "handoff.json",sign(handoff.index(state)))
             audit["compile"]={k:job["compilation"][k] for k in ("compiled","reused","revalidated")} if (
                 not prior or job["revision"]!=prior["release"]) else None
+            if audit["compile"] and "alias_changes" in entries[-1]:
+                audit["alias_decision"]={k:entries[-1][k] for k in (
+                    "since","adopted","alias_changes","alias_moves","citations") if k in entries[-1]}
         write(stage / "model.json", candidate)
         write(stage / "state.json", state)
         write(stage / "dispatch.json", dispatch)
         write(stage / "verification.json", audit)
         previous(stage)
-        return {"month":args.month, "history":len(audit["history_checked"]), "checks":audit["checks_replayed"],
-                "delta":audit["work"], "dispatch":dispatch, "state":state["revision"]}
+        receipt={"month":args.month, "history":len(audit["history_checked"]), "checks":audit["checks_replayed"],
+                 "delta":audit["work"], "dispatch":dispatch, "state":state["revision"]}
+        if "alias_decision" in audit:
+            receipt["alias_decision"]=audit["alias_decision"]
+        return receipt
     return atomic_dir(args.dest, publish)
 
 

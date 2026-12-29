@@ -21,6 +21,9 @@ def make_parser():
     p.add_argument("--full-scope", action="store_true", help="Include full package-wide ID lists and verify issues even for large models; place before the command")
     commands = p.add_subparsers(dest="command", required=True, parser_class=Parser)
     commands.add_parser("verify", help="Verify bytes, references, states and evidence, not business truth")
+    articles = commands.add_parser("articles", help="Prepare dated, dependency-closed evidence for host review, never grant access")
+    articles.add_argument("--id", required=True, dest="asset_id")
+    articles.add_argument("--month", required=True, help="Reviewed first business month YYYY-MM")
     commands.add_parser("describe", help="Discover read-only tools and execution boundaries")
     compare = commands.add_parser("compare", help="Compare deliveries from the same project and trace dependent definitions")
     compare.add_argument("--baseline", required=True, help="Earlier ZIP or extracted directory supplied by the caller")
@@ -113,6 +116,8 @@ def main(argv=None):
             result = {"snapshot_id": package.manifest["snapshot_id"], **save_html(data, args.out, args.language)}
         elif args.command == "verify":
             result = package.verify()
+        elif args.command == "articles":
+            result = package.articles(args.asset_id, args.month)
         elif args.command == "describe":
             result = package.describe()
         elif args.command == "compare":

@@ -603,42 +603,23 @@ def _docx(content, options):
 
 
 def _pdf(content, options):
+    from workbench.pdf_worker import read_pages
     result = _result("pdf", structure={"pages": [], "table_extraction": "text_only"})
-    try:
-        from pypdf import PdfReader
-    except ImportError:
-        result['status'] = 'needs_conversion'
-        result['warnings'].append("PDF 解析依赖 pypdf 尚未安装；请安装 requirements.txt，或提供文本副本。")
+    reply = read_pages(content)
+    if "pages" not in reply:
+        result["status"] = "needs_conversion" if "convert" in reply else "failed"
+        _warn(result, reply.get("convert") or reply["error"])
         return result
-    try:
-        reader = PdfReader(io.BytesIO(content), strict=False)
-        if reader.is_encrypted:
-            result['status'] = 'needs_conversion'
-            result['warnings'].append("PDF 已加密；请提供可读取的副本或提取后的文字，不会尝试密码或外部转换。")
-            return result
-        result['structure']['page_count'] = len(reader.pages)
-        for number, page in enumerate(reader.pages, 1):
-            try:
-                stream = page.get_contents()
-                if stream is not None and len(stream.get_data()) > 16 * 1024 * 1024:
-                    raise ValueError("页面展开内容超过 16 MB，请将该页转换成文字后补充")
-                text = page.extract_text(extraction_mode="layout", layout_mode_strip_rotated=False) or ''
-            except Exception as exc:
-                result['structure']['pages'].append({"page": number, "status": "failed"})
-                _warn(result, f"PDF 第 {number} 页无法提取：{type(exc).__name__}；请提供该页文字后重试。")
-                continue
-            if not text.strip():
-                result['structure']['pages'].append({"page": number, "status": "needs_conversion"})
-                _warn(result, f"PDF 第 {number} 页没有可提取文字，可能是扫描页或空页；未执行 OCR，请核对并补充文字。")
-                continue
-            fid = _fragment(result, {"type": "page", "page": number}, text)
-            result['structure']['pages'].append({"page": number, "status": "extracted", "fragment_id": fid})
-        _warn(result, "PDF 按页提取文本；表格结构、复杂多栏阅读顺序和图片内容未验证，请在原页核对。")
-        return _finish(result, no_text='needs_conversion')
-    except Exception as exc:
-        result['status'] = 'failed'
-        result['warnings'].append(f"PDF 文件无法读取（{type(exc).__name__}）；请检查文件是否损坏或另存后重试。")
-        return result
+    result["structure"]["page_count"] = len(reply["pages"])
+    for number, text in enumerate(reply["pages"], 1):
+        if not text.strip():
+            result["structure"]["pages"].append({"page": number, "status": "needs_conversion"})
+            _warn(result, f"PDF 第 {number} 页没有可提取文字，可能是扫描页或空页；未执行 OCR，请核对并补充文字。")
+            continue
+        fid = _fragment(result, {"type": "page", "page": number}, text)
+        result["structure"]["pages"].append({"page": number, "status": "extracted", "fragment_id": fid})
+    _warn(result, "PDF 按页提取文本；表格结构、复杂多栏阅读顺序和图片内容未验证，请在原页核对。")
+    return _finish(result, no_text="needs_conversion")
 
 
 def _structured(content, options, fmt):

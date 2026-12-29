@@ -1,12 +1,14 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.21.2
+# AI Data Delivery · 0.21.3
 
-[English](README.md) · [下载安装包](https://github.com/franklinxkk/ai-data-delivery/releases/tag/v0.21.2) · [更新日志](CHANGELOG.md) · [安全说明](SECURITY.zh-CN.md)
+[English](README.md) · [下载安装包](https://github.com/franklinxkk/ai-data-delivery/releases) · [更新日志](CHANGELOG.md) · [安全说明](SECURITY.zh-CN.md)
 
 **让接手的 Agent 知道业务怎么算、依据在哪、什么时候该停算。**
 
 面向 FDE、项目经理和数据团队。把客户提供的表关系、业务口述与制度原文整理成可计算的企业本体。业务改一次口径，团队能查到受影响的月份、对象和依据，新 Agent 可以通过只读接口复算，无需翻找旧对话。
+
+**升级到 0.21.3**　保留旧快照和交接历史，重装固定依赖并重建交付运行包。旧别名换绑需逐项核对。要求原件的任务由宿主复核，接手 Agent 仅凭口述无法出数。参见[别名历史](references/history.md)与[逐月证据](references/relations.md)。
 
 ## 先跑一次交接
 

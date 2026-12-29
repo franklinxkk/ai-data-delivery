@@ -6,6 +6,18 @@
 
 首建时在 pack 加 --project 东区维保，在模型顶层登记已核实的别名，例如 {"aliases":{"bill.owner":["停机扣款算谁的","结算归属"]}}。字段须是已定义的计算字段。后续更正可按字段整组替换别名，空列表移除。随业务修订发布。不要把同名表当成通用业务依据。
 
+首次登记时多个字段可共享同一名称，命中多个候选须先区分含义。名称按 Unicode NFKC、大小写折叠及去除首尾空格比较。移除别名、删除字段或重述旧月份后，完整交付记录仍保留上一次归属。停用的别名不再从原文猜选公式。交接时用当前字段全名或在原字段恢复别名。已有运行包须用新版 pack 读取上期完整结果并重新交付，旧包不会自动升级。
+
+**确需改变同一别名的含义时**，在正常业务修订中列明结果和审批依据。以下片段表示把“实收款”从净额改为票面额。原件中的引文必须唯一出现，随受影响业务规则一起引用。多字段时 `from`、`to` 分别按字段全名排序，列出上次归属和本次全部归属。
+
+~~~json
+{"aliases":{"pay.net":[],"pay.gross":["实收款"]},
+ "evidence":{"change":["修订.md","实收款自二月起改按票面额。"]},
+ "alias_moves":[{"label":"实收款","from":["pay.net"],"to":["pay.gross"],"reviewer":"业务主管","cite":"change"}]}
+~~~
+
+核对 pack 回执中的 `alias_changes`、`alias_moves`、生效月及原件。宿主核实审批人、权限、原文与变更一致后，在当次月结独立提供的 policy 中除 `effective_from` 外填写 `alias_release`，值为获批的 pack 回执 `release`。程序只核对版本和记录，不能代替身份核验或审批。普通政策文件和旧批准值不能批准此次换绑。月结回执 `alias_decision`、handoff.json 和 resume 保留差异，使用 --proof 查看来源。历史查询只使用当时已知的变更。
+
     C resume --prior LAST --project 东区维保 --question "二月停机扣款算谁的" --period 2026-02 --as-of first --proof
     C resume --prior LAST --project 东区维保 --period 2026-02 --as-of latest --path items W1 owner
 

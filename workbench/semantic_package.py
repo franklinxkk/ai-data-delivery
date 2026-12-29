@@ -364,6 +364,24 @@ def _blocking(issues):
     return [issue for issue in issues if issue.get("severity") != "advisory"]
 
 
+def _evidence_policy(assets):
+    """A policy is local to the asset. A neighbour's quote cannot satisfy it."""
+    issues = []
+    for asset in assets:
+        requirement = asset.get("properties", {}).get("evidence_requirement", "declared")
+        if requirement not in ("declared", "document", "original"):
+            issues.append(dict(code="INVALID_EVIDENCE_REQUIREMENT", asset_id=asset["id"],
+                               message="evidence_requirement 仅支持 declared、document 或 original"))
+        elif requirement != "declared":
+            entries = asset.get("evidence", [])
+            if not any(isinstance(e,dict) and e.get("type") != "manual"
+                       and e.get("source_id") and e.get("fragment_id") for e in entries):
+                issues.append(dict(code="DOCUMENT_REQUIRED", asset_id=asset["id"],
+                                   message="此对象要求可定位的原文，人工声明和其他对象的引文不能代替",
+                                   next_step="请在该对象上补充当前材料片段和准确引文"))
+    return issues
+
+
 _NO_EXCLUSIONS = re.compile(
     r"(?:无|没有|不设)(?:任何)?(?:排除(?:项|条件|范围|对象|规则)?)?|none|no exclusions?",
     re.IGNORECASE)
@@ -463,10 +481,18 @@ def validate_semantic_assets(assets, redirects=None, *, include_execution=False,
     _, missing = _closure(index, list(index), redirect_map, include_execution)
     issues = [{"code": "MISSING_DEPENDENCY", **entry, "message": "必须依赖未定义"} for entry in missing]
     issues += _semantic_issues(index, redirect_map)
+    if previous is not None:
+        before = {a["id"]:a for a in previous[0]}
+        levels = ("declared","document","original")
+        for aid in index.keys() & before.keys():
+            old = before[aid].get("properties",{}).get("evidence_requirement","declared")
+            new = index[aid].get("properties",{}).get("evidence_requirement","declared")
+            if old in levels and new in levels and levels.index(new)<levels.index(old):
+                raise PackageError("EVIDENCE_DOWNGRADE", f"{aid} 不能用普通编辑降低证据要求，请另行审核新定义")
     def confirmed_issues(graph, redirects, source_records):
         confirmed = {aid for aid, asset in graph.items() if asset["status"] == "confirmed"}
         return _blocking(physical_fk_issues(graph, redirects, _source_index(source_records), selected=confirmed)
-                         + _metric_evidence_issues(graph.values()))
+                         + _metric_evidence_issues(graph.values()) + _evidence_policy(graph[k] for k in sorted(confirmed)))
 
     confirmed_problems = confirmed_issues(index, redirect_map, sources or [])
     if confirmed_problems and previous is not None:
@@ -646,7 +672,9 @@ def _evidence(assets, source_index, normalize=False):
             if not isinstance(item, dict):
                 problem = "依据必须是对象"
             elif item.get("type") == "manual":
-                if any(not isinstance(item.get(k), str) or not item[k].strip() for k in ("quote", "actor", "created")):
+                if set(item).intersection({"source_id","revision","fragment_id","extraction_id"}):
+                    problem = "人工声明不得冒用原文位置，请单独引用原文"
+                elif any(not isinstance(item.get(k), str) or not item[k].strip() for k in ("quote", "actor", "created")):
                     problem = "人工依据缺少原话、记录人或记录时间"
             else:
                 sid, revision, fid = item.get("source_id"), item.get("revision"), item.get("fragment_id")
@@ -663,13 +691,16 @@ def _evidence(assets, source_index, normalize=False):
                     problem = "依据缺少原文摘录"
                 elif " ".join(item["quote"].split()) not in " ".join(fragment["text"].split()):
                     problem = "依据摘录与指定原文片段不符"
+                elif (asset.get("properties",{}).get("evidence_requirement","declared")!="declared"
+                      and item["quote"] not in fragment["text"]):
+                    problem = "所需证据必须与原文逐字相符"
                 else:
                     needed.setdefault((sid, revision, extraction_id), set()).add(fid)
                     if normalize and extraction_id is not None:
                         item["extraction_id"] = extraction_id
             if problem:
                 issues.append({"code": "INVALID_EVIDENCE", "asset_id": asset["id"], "evidence_index": position, "message": problem})
-    return needed, issues
+    return needed, issues + _evidence_policy(assets)
 
 
 def _selected_sources(source_index, needed):
@@ -1348,7 +1379,9 @@ class SemanticPackage:
                 rows.append({"status": "missing", "assertion": copy.deepcopy(item), "reason": "依据不是对象"})
                 continue
             if item.get("type") == "manual":
-                rows.append({"status": "invalid" if position in problems else "available", "type": "manual", "assertion": copy.deepcopy(item), "problem": problems.get(position)})
+                rows.append({"status": "invalid" if position in problems else "declared", "type": "manual",
+                             "basis": "operator_statement", "original_verified": False,
+                             "assertion": copy.deepcopy(item), "problem": problems.get(position)})
                 continue
             sid, revision = item.get("source_id"), item.get("revision")
             source = self.source_index.get(sid) if isinstance(sid, str) else None
@@ -1357,6 +1390,7 @@ class SemanticPackage:
             parsed = next((e.get("parsed", {}) for e in version[0].get("extractions", []) if e["id"] == extraction_id),
                           version[0].get("parsed", {})) if version else {}
             rows.append({"status": "invalid" if position in problems else "available" if fragment else "missing", "assertion": copy.deepcopy(item),
+                         "basis": "source_fragment", "original_verified": False,
                          "problem": problems.get(position),
                          "extraction_id": extraction_id,
                          "source_name": source[0].get("name") if source else None,
@@ -1372,6 +1406,45 @@ class SemanticPackage:
                                        if "warnings" in parsed else {})},
                          "fragment": copy.deepcopy(fragment)})
         return rows
+
+    def articles(self, asset_id, month):
+        """Export the full cited set for one root. No host review is created here."""
+        if not isinstance(month,str) or not re.fullmatch(r"[12]\d{3}-(0[1-9]|1[0-2])",month):
+            raise PackageError("INVALID_INPUT","请明确首个适用月 YYYY-MM")
+        if self.manifest["draft"] or not self.verify()["complete"]:
+            raise PackageError("INCOMPLETE_PACKAGE","请先交付已确认的完整语义包")
+        root = self._resolve(asset_id)
+        ctx = self.context([root], detail="summary", limit=500)
+        pending = [g for g in ctx["gaps"] if g["code"]!="HOST_ORIGINAL_REQUIRED"]
+        if pending:
+            raise PackageError("REVIEW_CONTEXT","请先复核业务范围、期间和依据，超大依赖集合请拆分",gaps=pending)
+        docs = []
+        for aid in ctx["required_asset_ids"]:
+            asset = self.index[aid]
+            requirement = ctx["evidence_requirements"][aid]
+            for position,row in enumerate(self._evidence_rows(aid)):
+                assertion = row["assertion"]
+                manual = row["basis"]=="operator_statement"
+                if not manual and (row["parse"].get("status") in ("failed","partial","needs_conversion")
+                                   or assertion["quote"] not in row["fragment"]["text"]):
+                    raise PackageError("REVIEW_SOURCE",f"{aid} 请核对原文、提取完整性和准确摘录")
+                kind = "manual" if manual else ("original" if requirement=="original" else "document")
+                if asset.get("properties",{}).get("assertion_basis")=="model_inferred":
+                    kind = "inference"
+                pin = dict(snapshot=self.manifest["snapshot_id"],project=self.manifest["project_id"],
+                           root=root,asset=aid,position=position,requirement=requirement,basis=row["basis"],
+                           assertion=assertion,source_sha256=row.get("source_sha256"),
+                           dates=[[asset.get("effective_from"),asset.get("effective_to")],
+                                  [row.get("source_effective_from"),row.get("source_effective_to")]])
+                doc = dict(title=asset["name"],month=month,version=str(self.manifest["source_revision"]),
+                           text=assertion["quote"],kind=kind,binding=pin)
+                docs.append(dict(doc,id="ev_"+_sha(_json(doc))[:32]))
+        ids = sorted(d["id"] for d in docs)
+        group = _sha(_json(ids))
+        for doc in docs:
+            doc["binding"]["group"] = group
+        return dict(status="pending_host_review",documents=docs,sources=ids,
+                    original_verified=False,authorization_granted=False)
 
     def sources(self, asset_id, *, limit=100, offset=0, compact=False):
         _page(limit, offset)
@@ -1401,10 +1474,12 @@ class SemanticPackage:
             page = [_citation_excerpt(row) for row in page]
             extra = {"view": "citations", "fragment_bodies_omitted": True,
                      "full_context": "Repeat sources without --compact to inspect surrounding text."}
-        complete = bool(rows) and not missing_evidence and all(r["status"] == "available" for r in rows)
+        complete = bool(rows) and not missing_evidence and all(r["status"] in {"available","declared"} for r in rows)
         truncated = offset > 0 or offset + len(page) < len(rows)
         return self._result("ok" if complete and not truncated else "incomplete",
                             request={"id": ids[0] if len(ids) == 1 else None, "ids": ids},
+                            evidence_requirements={k:self.index[k].get("properties",{}).get("evidence_requirement","declared") for k in targets},
+                            original_verified=False,
                             asset_ids=targets, missing_evidence_asset_ids=missing_evidence, evidence=page, evidence_coverage=coverage, total=len(rows), limit=limit, offset=offset,
                             next_offset=offset + limit if offset + limit < len(rows) else None,
                             truncated=truncated, complete=complete and not truncated,
@@ -1430,6 +1505,14 @@ class SemanticPackage:
         if detail == "summary":
             knowledge_issues = _evidence_summary(knowledge_issues)
         gaps = copy.deepcopy(knowledge_issues)
+        policies = {aid:self.index[aid].get("properties",{}).get("evidence_requirement","declared")
+                    for aid in ordered}
+        # Evaluate the entire dependency set even on a one-item summary page.
+        for aid,need in policies.items():
+            if need=="original":
+                gaps.append({"code":"HOST_ORIGINAL_REQUIRED","asset_id":aid,
+                             "message":"离线引文不能证明原始凭证真实有效",
+                             "next_step":"由宿主核验本期原件，以 original 要求重新查询并验证回执"})
         rows, scopes, dependencies, evidence, warnings, declared_gaps = [], [], [], [], [], []
         columns = _physical_columns(self.index, self.redirects)
         for aid in page_ids:
@@ -1491,7 +1574,7 @@ class SemanticPackage:
             gaps.append({"code": "NO_DATA_CONNECTOR" if intent == "query" else "NO_ACTION_EXECUTOR",
                          "message": "离线知识读取器未连接实例数据" if intent == "query" else "离线知识读取器不执行业务动作",
                          "next_step": "由消费系统提供已授权的数据连接和完整性信息" if intent == "query" else "在目标系统核对权限、输入、执行接口及回执"})
-        request_complete = not knowledge_issues and not truncated
+        request_complete = not knowledge_issues and not truncated and "original" not in policies.values()
         if detail == "summary":
             for asset in rows:
                 asset["evidence"] = [_evidence_summary(item) if isinstance(item, dict) else None
@@ -1504,6 +1587,7 @@ class SemanticPackage:
             decision=("needs_review" if any(g["code"] not in {"NO_DATA_CONNECTOR", "NO_ACTION_EXECUTOR"} for g in gaps)
                       else "requires_execution" if intent != "explain" else "context_available"),
             detail_level=detail, evidence_details_included=detail == "full",
+            evidence_requirements=policies, original_verified=False,
             evidence_next_step="sources --id ASSET_ID, or context/resolve/task --detail full" if detail == "summary" else None,
             request={"ids": ids, "intent": intent, "as_of": as_of}, root_ids=roots,
             required_asset_ids=ordered, page_asset_ids=page_ids, coverage_note="合并各页 page_asset_ids 并核对覆盖 required_asset_ids；声明依赖覆盖不证明业务需求完整。", assets=rows, dependency_edges=dependencies,

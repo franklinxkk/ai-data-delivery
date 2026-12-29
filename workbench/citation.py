@@ -17,7 +17,7 @@ def text(value, path):
 
 
 def locate(name, spec, sources):
-    """Only match an exact passage in one fragment of the current extraction."""
+    """Keep operator statements separate. A document citation needs a unique current passage."""
     path = f"evidence.{name}"
     manual = check_object(spec, path).get("type") == "manual"
     check_object(spec, path, {"type", "actor", "quote"} if manual else {"source", "source_id", "fragment_id", "quote"})

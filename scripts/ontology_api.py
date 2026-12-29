@@ -1,5 +1,6 @@
 """Portable read service. Deploy with ontology.py, a separately approved model, assets and host grants."""
 import argparse
+import calendar
 import hmac
 import json
 import os
@@ -165,6 +166,57 @@ def project(frames, request, role=None, policy=None):
     return result
 
 
+def review_lineage(form, nodes, docs, grant, month, trace):
+    """A host may tighten a published rule. Neither a request nor an article can approve itself."""
+    policy = grant.get('requires', {})
+    checks = grant.get('attestations', {})
+    o.require(type(policy) is dict and policy.keys() <= nodes.keys(), 'unknown grant evidence policy')
+    o.require(type(checks) is dict, 'expected host attestations')
+    inherited = {}
+    for name,n in nodes.items():
+        must = set()
+        for parent in n['depends']:
+            must.update(inherited.get(parent, ()))
+        for rules in (n.get('requires',{}), o.requirements(form,n,policy.get(name,{}))):
+            for ref,kind in rules.items():
+                sid = trace[name]['parameters'][ref[1:]]['source'] if ref.startswith(':') else ref
+                must.add((sid,kind))
+        inherited[name] = must
+    for name,fact in trace.items():
+        proof = {}
+        for sid in fact['sources']:
+            doc = docs[sid]
+            kind = o.source_kind(doc)
+            needs = {level for source,level in inherited[name] if source==sid}
+            if 'binding' in doc:
+                first = month+'-01'
+                last = month+'-%02d'%calendar.monthrange(*map(int,month.split('-')))[1]
+                if any((low and low>first) or (high and high<last) for low,high in doc['binding']['dates']):
+                    fact['review_gap'] = 'source does not cover the entire month '+sid
+                    break
+            record = checks.get(sid)
+            if kind=='unclassified' and not needs and record is None:
+                proof[sid] = dict(kind=kind,attested=False)
+                continue
+            # Only an individually approved statement can support a 'confirmed' task.
+            # Documents, policies and original receipts have distinct roles.
+            supported = {'confirmed'}
+            if kind in ('original','policy','document'):
+                supported.update((kind,'document'))
+            valid = (kind not in ('unclassified','inference') and needs<=supported
+                     and type(record) is dict and record.get('kind')==kind
+                     and record.get('digest')==o.digest(doc)
+                     and type(record.get('months')) is list and month in record['months']
+                     and type(record.get('reference')) is str and record['reference'].strip()
+                     and ('expires' not in record or o.number(record['expires']) and time.time()<record['expires']))
+            if not valid:
+                fact['review_gap'] = ('evidence review required for '+sid+' ('+kind+'), need '+
+                                      ', '.join(sorted(needs or {'host verification'})))
+                break
+            proof[sid] = dict(kind=kind,attested=True,review=o.digest(record))
+        fact['proof'] = proof
+
+
 def provenance(model, month, key, articles, traces):
     """Only the host can decide what is currently published and readable."""
     if key in model['holds'][month]:
@@ -172,6 +224,8 @@ def provenance(model, month, key, articles, traces):
     fact = traces[month][key]
     if not set(fact['sources'])<=articles:
         return dict(available=False,reason='required knowledge unavailable',sources=[],parameters={})
+    if 'review_gap' in fact:
+        return dict(available=False,reason=fact['review_gap'],sources=[],parameters={})
     return dict(available=True,**fact)
 
 
@@ -194,12 +248,14 @@ def answer(model,assets,grant,q):
     base = dict(ok=True,project=form['project'],revision=rev,snapshot=model['schema']['snapshot'])
     what = q['op']
     if what=='validate':
-        o.require(set(q)<={'op','request','citations','receipt','revision'} and
+        o.require(set(q)<={'op','request','citations','receipt','revision','claims'} and
                   type(q.get('request')) is dict and q['request'].get('op')=='query','only query receipts can be verified')
         fresh = answer(model,assets,grant,q['request'])
         o.require(fresh['receipt']==q.get('receipt'), 'stale result, rerun query')
         expected = {m:sorted(x['sources']) for m,x in fresh['evidence'].items()}
         o.require(q.get('citations')==expected,'explanation sources differ from current monthly evidence')
+        if 'claims' in q or any(r['attested'] for e in fresh['evidence'].values() for r in e['proof'].values()):
+            o.require(q.get('claims')==fresh['claims'],'explanation evidence kinds differ from current review')
         return dict(base,receipt=fresh['receipt'],evidence=fresh['evidence'])
     if what in ('document','data'):
         o.require(set(q)<={'op','id','revision'},'unsupported source scope')
@@ -210,6 +266,8 @@ def answer(model,assets,grant,q):
         o.require(set(grant['months'])==set(model['months']),'raw access needs whole approved snapshot')
         return dict(base,table=tables[key])
     traces = {m:o.lineage(form,m) for m in grant['months']}
+    for m,trace in traces.items():
+        review_lineage(form,nodes,docs,grant,m,trace)
     if what=='catalog':
         o.require(set(q)<={'op','revision'},'unsupported catalog scope')
         records = []
@@ -221,7 +279,7 @@ def answer(model,assets,grant,q):
             r['sources'] = sorted({s for f in r['availability'].values() for s in f['sources']})
             r['depends'] = [k for k in r['depends'] if k in permitted|raw]
             records.append(r)
-        allowed_docs = [a for a in model['schema']['articles'] if a['id'] in articles]
+        allowed_docs = [dict(a,kind=o.source_kind(docs[a['id']])) for a in model['schema']['articles'] if a['id'] in articles]
         return dict(base,title=assets['title'],nodes=records,months=grant['months'],documents=allowed_docs,
                     tables=[r for r in model['schema']['objects'] if r['id'] in raw],
                     relations=[r for r in assets['relations'] if {r['left'],r['right']}<=raw],
@@ -241,12 +299,13 @@ def answer(model,assets,grant,q):
         right = nodes[edge['right']]
         role = (dict(edge,measures=right.get('measures',{})),parents)
     for m in months:
-        sources,parameters = set(),{}
+        sources,parameters,proof = set(),{},{}
         def get(name):
             f = provenance(model,m,name,articles,traces)
             o.require(f['available'],name+' '+m+' '+f.get('reason','')+'; refresh or request an adjudicated release')
             sources.update(f['sources'])
             parameters.update(f['parameters'])
+            proof.update(f['proof'])
             frame = o.materialize(form,assets,m,name)[name]
             o.require(o.digest(frame)==model['results'][m][name] and frame['sources']==f['sources'],'computed result differs from approved release')
             return frame
@@ -255,7 +314,7 @@ def answer(model,assets,grant,q):
             parents[m] = get(edge['right'])
             frame = o.linked(frame,parents[m],edge)
         frames[m] = frame
-        evidence[m] = dict(sources=sorted(sources),parameters=parameters,
+        evidence[m] = dict(sources=sorted(sources),parameters=parameters,proof=proof,
                            versions={s:docs[s]['version'] for s in sorted(sources)})
     response = project(frames,q,role=role,policy=nodes[key].get('measures',{}))
     source_grain = nodes[key]['grain']
@@ -263,6 +322,7 @@ def answer(model,assets,grant,q):
         source_grain = [edge['id']+'_'+k for k in right['grain']]
     grain = q.get('group',[]) if q.get('measures') else ['period']+source_grain
     result = dict(base,**response,node=key,months=months,grain=grain,source_grain=source_grain,evidence=evidence)
+    result['claims'] = {m:{sid:r['kind'] for sid,r in e['proof'].items()} for m,e in evidence.items()}
     result['receipt'] = o.digest([q,result])
     return result
 
@@ -294,6 +354,12 @@ def service(provider, token, audit=None):
                 result = answer(*before,q)
                 current = provider()
                 o.require(o.digest(current)==stamp and time.time()<current[2]['expires'],'approval changed')
+                for event in result.get('evidence',{}).values():
+                    for sid,r in event['proof'].items():
+                        if r['attested']:
+                            review = current[2]['attestations'][sid]
+                            o.require('expires' not in review or time.time()<review['expires'],
+                                      'evidence review expired; refresh')
                 if audit:
                     audit(q,result)
             except (ValueError, KeyError, TypeError, OSError, sqlite3.Error, IndexError, OverflowError, AttributeError, RecursionError) as err:

@@ -76,3 +76,8 @@ python -X utf8 scripts/semantic_read.py --package "./work/definitions.zip" sourc
 - Relations default to `business`, mappings to `maps_to`, and the predicate defaults to the initial name. Supply `relation_type` or `predicate` explicitly for more specific meanings. Keep required dependencies in `refs`. Use [modeling](modeling.md) for role, grain and evidence checks.
 - `cite` names an array of evidence aliases. For ambiguous filenames replace `source` by `source_id`. For repeated text narrow the quote to one unique passage, or select `fragment_id`. Keep scope and exceptions. Use `type: manual` only for actual operator statements. Local evidence counts report reuse of input aliases, never business validation or hours saved.
 - Omitted patch fields remain unchanged. `properties` merges by top-level key. Supplying a nested value replaces that entire value. Other lists replace the old list except `cite`, which appends. For superseded sources, use `replace_cite` with the complete reviewed list instead. This is required when editing a definition marked `needs_review`. To confirm a reviewed business draft without rewriting it, use `"patch":{"ID":{}}` and `--revision REV --confirm`. Capture refuses to turn a confirmed definition into a draft. For unreviewed alternatives use [candidate review](m1-m2-contract.md).
+
+
+### 原文要求与人工声明
+
+在需要原文的那个对象的 properties 中设置 evidence_requirement 为 document。需要宿主核验原始凭证时用 original。两项均须引用本对象的可定位原文，其他对象的引文和人工声明无法补足。其余沿用 declared。普通修订不得降低要求。人工声明仅记录操作者说了什么，不能在同一条中附上伪装成材料的来源字段。原件核验在宿主执行，独立读取见[按月交付](relations.md)。

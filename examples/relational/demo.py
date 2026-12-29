@@ -1,5 +1,6 @@
 """Build, correct and hand over a small offline precision-weighing example."""
 import json
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -11,7 +12,8 @@ def main():
     runner = Path(__file__).resolve().parents[2] / "scripts" / "flow.py"
 
     def call(*args):
-        subprocess.run([sys.executable, "-B", "-X", "utf8", *map(str, args)], cwd=root, check=True)
+        env = {k:os.environ[k] for k in ("SystemRoot","TEMP","TMP","TMPDIR","LANG","LC_ALL") if k in os.environ}
+        subprocess.run([sys.executable, "-B", "-X", "utf8", *map(str, args)], cwd=root, env=env, timeout=60, check=True)
 
     with tempfile.TemporaryDirectory(prefix="weighing 称重 ") as folder:
         root = Path(folder)

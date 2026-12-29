@@ -26,7 +26,7 @@ RUNTIME = FILES | {
         "_contract", "ingest_ddl", "knowledge", "start", "semantic_read", "smoke", "neo4j_export", "ontology_export",
         "capture", "replay", "flow", "close", "concepts", "tickets", "business", "review_card", "handoff", "timeline", "assure", "briefing", "regressions", "intake")),
     *("workbench/" + f + ".py" for f in (
-        "__init__", "store", "serve", "knowledge", "knowledge_parsers", "semantic_package", "semantic_changes", "db_metadata", "replay", "citation",
+        "__init__", "store", "serve", "knowledge", "knowledge_parsers", "pdf_worker", "semantic_package", "semantic_changes", "db_metadata", "replay", "citation",
         "metadata_service", "authoring_inspect", "ddl_integrity", "relation_hints", "material_task", "graph_image", "graph_view", "query_control", "scenario_contract", "ogs_export", "neo4j_export")),
     *("references/" + f + ".md" for f in (
         "field", "field.zh-CN", "flow", "close", "quick", "objects", "assure", "history", "briefing", "regressions", "delivery", "architecture", "agent-reader", "modeling", "m1-m2-contract", "readonly-metadata", "semantic-package", "capture", "replay",
