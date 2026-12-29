@@ -99,6 +99,8 @@ def _build(book, a):
     months = _scope(book['months'], book['holds'])
     require(months, 'no supported period; keep the investigation open until evidence is available')
     model = o.publish(f, a, months, book.get('previous'))
+    if 'probes' in book.get('work', {}):
+        onsite_work.purpose.validate(book,a)
     dims = f['assurance']['intent']['dimensions']
     for m in months:
         frames = o.materialize(f, a, m)
@@ -185,7 +187,7 @@ def correct(book, pin, new_assets, patch):
     _pin(book, pin)
     a = _clean(new_assets)
     fields = {'parameter','months','value','source','reason','trial'}
-    require(type(patch) is dict and fields <= patch.keys() <= fields|{'replacements','policy_cell','mapping_fix'},
+    require(type(patch) is dict and fields <= patch.keys() <= fields|{'replacements','policy_cell','mapping_fix','probe_expected','probe_review'},
             'incomplete change or unknown change fields')
     src = patch['source']
     _check_data(book, a, src)
@@ -259,6 +261,15 @@ def correct(book, pin, new_assets, patch):
             paired[0][col] = patch['value']
     if trial not in spec['trials']:
         spec['trials'].append(copy.deepcopy(trial))
+    prior_probes = {}
+    refreshed = []
+    if 'probes' in next_book.get('work',{}) or 'probe_expected' in patch or 'probe_review' in patch:
+        if __package__:
+            from . import onsite_purpose
+        else:
+            import onsite_purpose
+        refreshed = onsite_purpose.refresh(next_book,patch,changed_source)
+        prior_probes = onsite_purpose.amend(next_book,patch,touched,months)
     next_book['previous'] = pin
     next_book['schema'], next_book['sources'] = _contract(a,f,book.get('integrity',()))
     model = _build(next_book, a)
@@ -282,6 +293,10 @@ def correct(book, pin, new_assets, patch):
             if src in v['sources']) for m in open_months}))
     if 'tasks' in book:
         changed=next_book['changes'][-1]
+        if refreshed:
+            changed['reviewedProbes']=refreshed
+        if prior_probes:
+            changed['previousProbes']=prior_probes
         changed['retest']=[r['id'] for r in book['tasks'] if r.get('concept') in touched]
         changed['reattest']=[r['id'] for r in book['tasks'] if 'concept' in r and
             any(o.items(spec['concepts'])[r['concept']]['node'] in names
@@ -363,6 +378,8 @@ def summary(report):
             lines.append('- '+_text(fact['id']+'　'+fact['owner']+'核全册身份与状态。仅按'+
                 '、'.join(fact['include'])+'的'+fact['time']+'归期。另核'+
                 '、'.join(fact['outside'])+'，不推断发生时间。'))
+        for probe in report['work'].get('probes',[]):
+            lines.append('- '+_text('对照事实　'+probe['question']+'　核对原文　'+probe['quote']))
         for concept,terms in report['work']['cues'].items():
             lines.append('- '+_text(concept+'　与相近口径核对　'+'、'.join(terms)))
     if report.get('integrity'):

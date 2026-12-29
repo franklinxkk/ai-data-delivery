@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.28.0
+
+- Support optional one-fact business probes with replayed before and after values, including ties. Preserve the original probe and constrain corrections to affected expectations.
+- Bind independent effect observations to the user, original question, decision and active snapshot. Check them at staging and final delivery. Hosts must provide the isolated reading for uncovered wording.
+- Accept full closed-category lists with a metric between the list and the grouping word on the new path. Existing decisions retain their previous behavior. Query runtime files are unchanged.
+
 ## 0.27.0
 
 - Commission event registers with separate treatment of realized and excluded states. Recheck dated evidence against a current host registration.

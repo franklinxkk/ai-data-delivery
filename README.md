@@ -1,6 +1,8 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.27.0
+# AI Data Delivery · 0.28.0
+
+**Distinguish competing business outcomes.** Add [one-fact probes](references/onsite-purpose.md) to the work file. Recompute a verified example with one change. For unrecognized wording, have an isolated reader predict the effect on the requested outcome from the question and hypothetical alone. Bind the observation through the trusted host. Hold unresolved distinctions.
 
 **Handoff from raw field records**　Start with [commissioned work](references/onsite-work.md) for onsite modeling. Separate event eligibility from evidence of cancellation. Test contrasting meanings and distinguish visible results from private lookup. Commission with --tasks, applicable --checks and --work. Confirm the actual final answer again after correction and handoff.
 
