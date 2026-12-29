@@ -11,7 +11,7 @@
 
 ## 登记并交接
 
-同一对象存在多个易混口径时，使用[口径核验](onsite-purpose.md)的 probes 扩展以下工作档案。启用后，未命中口径短语的提问还需宿主独立登记观察。
+新项目按[建模与验收](onsite-acceptance.md)使用 probes 和 mode=acceptance，先核对业务词与对照样例，再让模型独立读题。仅使用 probes 的已有项目保留[线上情景复核](onsite-purpose.md)。
 
 在 draft 原命令上加 --tasks tasks.json --work work.json 和适用的 --checks checks.json，或给 onsite.propose 传 tasks、work 和 checks。工作档案示例仅说明结构。
 

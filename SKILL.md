@@ -4,7 +4,7 @@ description: Build a business ontology from schemas, interviews and policies. Us
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.28.0
+  version: 0.29.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -17,7 +17,7 @@ metadata:
 
 # AI Data Delivery
 
-**Distinguish competing business outcomes.** Add [one-fact probes](references/onsite-purpose.md) to the work file. Recompute a verified example with one change. For unrecognized wording, have an isolated reader predict the effect on the requested outcome from the question and hypothetical alone. Bind the observation through the trusted host. Hold unresolved distinctions.
+**Settle business distinctions at handoff.** For new projects use [modeling and acceptance](references/onsite-acceptance.md). Recalculate one-fact examples and verify language independently before deployment. At runtime let an independent reader interpret the original question and authorized catalog. Preserve existing contracts on older projects.
 
 **Handoff from raw field records**　Start with [commissioned work](references/onsite-work.md) for onsite modeling. Separate event eligibility from evidence of cancellation. Test contrasting meanings and distinguish visible results from private lookup. Commission with --tasks, applicable --checks and --work. Confirm the actual final answer again after correction and handoff.
 

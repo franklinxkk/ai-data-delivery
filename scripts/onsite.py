@@ -84,7 +84,7 @@ def _scope(months, holds):
     return [m for m in months if m not in blocked]
 
 
-def _build(book, a):
+def _build(book, a, *, commissioning=False):
     f = book['form']
     if 'integrity' in book:
         integrity.require_valid(a,book['integrity'])
@@ -99,7 +99,7 @@ def _build(book, a):
     months = _scope(book['months'], book['holds'])
     require(months, 'no supported period; keep the investigation open until evidence is available')
     model = o.publish(f, a, months, book.get('previous'))
-    if 'probes' in book.get('work', {}):
+    if 'probes' in book.get('work', {}) and (commissioning or not onsite_work.acceptance.enabled(book)):
         onsite_work.purpose.validate(book,a)
     dims = f['assurance']['intent']['dimensions']
     for m in months:
@@ -143,7 +143,7 @@ def propose(assets, form, months, holds=None, *, tasks=None, checks=None, work=N
         book['tasks']=copy.deepcopy(tasks)
     if checks is not None:
         book['integrity']=copy.deepcopy(checks)
-    model = _build(book, a)
+    model = _build(book, a, commissioning=True)
     book['baseline'] = model['results']
     return book
 
@@ -272,7 +272,7 @@ def correct(book, pin, new_assets, patch):
         prior_probes = onsite_purpose.amend(next_book,patch,touched,months)
     next_book['previous'] = pin
     next_book['schema'], next_book['sources'] = _contract(a,f,book.get('integrity',()))
-    model = _build(next_book, a)
+    model = _build(next_book, a, commissioning=True)
     before = _values(old, a, prior_trial)
     after = _values(f, a, trial)
     require(any(k in touched and before[k]!=after[k] for k in after),
@@ -374,6 +374,8 @@ def summary(report):
             lines.append('- '+_text(t['id']+'　'+t['role']+'　'+t['need']+'　'+state))
     if 'work' in report:
         lines.extend(['','## 业务事实与核对范围'])
+        if report['work'].get('mode')=='acceptance':
+            lines.append('交接前核对独立词义验收与当前数据登记。在线复核只读原问和授权目录。')
         for fact in report['work']['facts']:
             lines.append('- '+_text(fact['id']+'　'+fact['owner']+'核全册身份与状态。仅按'+
                 '、'.join(fact['include'])+'的'+fact['time']+'归期。另核'+

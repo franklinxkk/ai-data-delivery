@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.0
+
+- Add opt-in field acceptance against independently assessed terminology and one-fact examples. Require current customer-held evidence when activating a deployment.
+- Check an independent request against the original question, role, snapshot and decision before returning results. Recognize scoped presentation instructions separately from identifiers and periods.
+- Retain previous work contracts. The query engine is unchanged.
+
 ## 0.28.0
 
 - Support optional one-fact business probes with replayed before and after values, including ties. Preserve the original probe and constrain corrections to affected expectations.

@@ -7,9 +7,9 @@ import unicodedata
 from copy import deepcopy
 
 if __package__:
-    from . import ontology as o, ontology_api as api, ontology_intent as intent, onsite_roles as roles, onsite_purpose as purpose
+    from . import ontology as o, ontology_api as api, ontology_intent as intent, onsite_roles as roles, onsite_purpose as purpose, onsite_acceptance as acceptance
 else:
-    import ontology as o, ontology_api as api, ontology_intent as intent, onsite_roles as roles, onsite_purpose as purpose
+    import ontology as o, ontology_api as api, ontology_intent as intent, onsite_roles as roles, onsite_purpose as purpose, onsite_acceptance as acceptance
 
 require = o.require
 
@@ -27,7 +27,8 @@ def validate(book, assets):
     spec = book['form']['assurance']
     concepts = o.items(spec['concepts'])
     tasks = book.get('tasks')
-    require(tasks and type(w) is dict and set(w) in ({'cues','facts'}, {'cues','facts','probes'}) and
+    require(tasks and type(w) is dict and (set(w) in ({'cues','facts'}, {'cues','facts','probes'}) or
+            set(w)=={'cues','facts','probes','mode'} and acceptance.enabled(book)) and
             type(w['cues']) is dict and set(w['cues'])==set(concepts),
             'record role tasks and distinguishing language for each concept')
     words = {}
@@ -119,7 +120,7 @@ def _contrast(spec, cues, raw, concept):
     return bool(hits)
 
 
-def _enumeration(text, dims, group, where, *, labels=()):
+def _enumeration(text, dims, group, where, *, labels=(), reviewed=False):
     """Only a full, contiguous, positive enumeration of the closed output domain.
     Partial lists, restrictions, additional values and exclusions remain literal.
     """
@@ -157,6 +158,13 @@ def _enumeration(text, dims, group, where, *, labels=()):
                     if candidate[2] in ('分别','各自'):
                         relocate = j+len(candidate[1])
                     break
+        if not marker and reviewed:
+            # An independently confirmed, complete enumeration remains scoped to
+            # its field. Do not swallow another item or any intervening phrase.
+            rest=text[j:]
+            marker=re.match(r'[^,，、和及与或另加剔除不等+还有含补外再并]{1,12}(?:,按[^,，、和及与或另加剔除不]{1,16},[^,，、和及与或另加剔除不]{0,8})?(?:各自|分别|各占|各有)',rest)
+            if marker and re.search(r'再|追加|同时列|只|限|除|均不|[0-9]',marker[0]):
+                marker=None
         if not marker:
             continue
         if any(intent._polarity(text,a,b)!='=' for a,b,_ in spans):
@@ -227,15 +235,21 @@ def serve(book,pin,assets,provider,inputs,proposal):
     spec=book['form']['assurance']
     dims=spec['intent']['dimensions']
     raw=rule['task']['question']
+    commissioned=acceptance.enabled(book)
     enhanced='probes' in book['work']
     cues=book['work']['cues']
     if enhanced:
         cues=purpose.vocabulary(book)
     direct=_contrast(spec,cues,raw,concept)
-    if enhanced:
+    if commissioned:
+        validated=acceptance.verify(book,pin,model,rule,proposal,concept)
+    elif enhanced:
         validated=purpose.check(book,pin,model,rule,concept,direct)
     text=''.join(unicodedata.normalize('NFKC',raw).split())
-    api._calendar(api._canonical(raw),q['months'],model['months'])
+    if commissioned:
+        require(0<len(raw)<=4096,'split long business requests')
+        text=acceptance.presentation(text,rule.get('key'),dims[task['lookup']]['terms'] if 'lookup' in task else [])
+    api._calendar(api._canonical(text if commissioned else raw),q['months'],model['months'])
     if 'lookup' in task:
         require('key' in rule and type(proposal['key']) is type(rule['key']) and
                 proposal['key']==rule['key'],'different authorized object')
@@ -244,7 +258,7 @@ def serve(book,pin,assets,provider,inputs,proposal):
         labels=list(cues[concept]) if enhanced else []
         if enhanced and validated['method']=='change':
             labels.extend(e['span'] for e in rule['observation']['effects'] if e['effect']!='unknown')
-        text=_enumeration(intent.norm(text),dims,task['group'],proposal['where'],labels=labels)
+        text=_enumeration(intent.norm(text),dims,task['group'],proposal['where'],labels=labels,reviewed=commissioned)
     # A presentation transform may not erase a competing metric, filter, or explicit restriction.
     for c in spec['concepts']:
         for term in c['terms']:
@@ -254,7 +268,10 @@ def serve(book,pin,assets,provider,inputs,proposal):
     approved=dict(rule['task'],original=raw,question=text,decision=pin)
     def live():
         require(o.digest(rule)==o.digest(provider()),'current caller, approval or decision changed')
-        if enhanced:
+        if commissioned:
+            require(acceptance.verify(book,pin,model,rule,proposal,concept)==validated,
+                    'recheck the current interpretation and acceptance')
+        elif enhanced:
             require(purpose.check(book,pin,model,rule,concept,direct)==validated,
                     'purpose observation changed before delivery')
         return dict(rule,task=approved)
@@ -286,7 +303,7 @@ def serve(book,pin,assets,provider,inputs,proposal):
         if 'lookup' in task:
             # Check the original total as a total, before adapting the private execution grain.
             visible_q={k:v for k,v in q.items() if k not in ('group','order')}
-            visible_grant=dict(grant,task=rule['task'])
+            visible_grant=dict(grant,task=approved if commissioned else rule['task'])
             physical.pop('key')
             visible_grant['reading']=api.bind_reading(visible_grant,physical)
             api._business_check(model,visible_grant,visible_q)
