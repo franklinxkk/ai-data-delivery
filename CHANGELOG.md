@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0
+
+- Reviewed queries accept duplicate filters and calendar comparisons already implied by every selected month.
+- Optional governed metrics bind the original question to independently calibrated examples. Publishing and amendments replay a small contrasting data set.
+- Trace registered evidence to upstream capture identities and verify dated custody records before accepting each witness. Rebuild delivered runtimes to include the origin checker. Existing models keep their previous policy unless migrated.
+
 ## 0.22.0
 
 - Separate all receipts and closing-time records per business relation. Flag ambiguous readers and isolate conflicts by period and dependency.

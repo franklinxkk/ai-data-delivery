@@ -12,7 +12,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {"SKILL.md", "SKILL.zh-CN.md", "README.md", "README.zh-CN.md", "SECURITY.zh-CN.md", "CHANGELOG.md", "LICENSE", "SECURITY.md", "requirements.txt", "requirements-connectors.txt"}
 RUNTIME = FILES | {
-    "scripts/ontology.py","scripts/ontology_api.py","references/relations.md","references/grain.md",
+    "scripts/ontology.py","scripts/ontology_api.py","scripts/ontology_origins.py",
+    "references/origins.md","references/assurance.md","examples/ontology/assured.py","references/relations.md","references/grain.md",
     "references/reviewed.md","references/field-witness.md","references/populations.md","examples/ontology/reviewed.py",
     "scripts/field.py","scripts/field_recheck.py","scripts/field_portal.py","references/portal.md","references/event-anchor.md","scripts/field_intent.py","scripts/field_assets.py","scripts/field_evidence.py",
     "references/commissioning.md","references/survey.md","references/language.md","references/trust.md","references/finality.md","references/memory.md",

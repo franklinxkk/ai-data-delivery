@@ -1,8 +1,11 @@
-"""Portable read service. Deploy with ontology.py, a separately approved model, assets and host grants."""
+"""Portable read service. Deploy with the complete runtime, a separately approved model, assets and host grants."""
 import argparse
 import calendar
 import hmac
 import json
+import operator
+import re
+import unicodedata
 import os
 from http.server import BaseHTTPRequestHandler,HTTPServer
 import sqlite3
@@ -170,6 +173,7 @@ def reviewed(form, grant):
     """A grant can require formal delivery for a legacy model, never opt out of a published policy."""
     o.require('delivery' not in grant or grant['delivery']=='reviewed', 'unknown delivery policy')
     return ('delivery' in form or 'delivery' in grant or 'controls' in grant or 'task' in grant or
+            'contract' in grant or 'origins' in grant or
             any('independent' in n for n in form['nodes']))
 
 
@@ -236,13 +240,165 @@ def _reconcile(checkpoint, grain, frame, month, grant, packets):
             continue
         if actual_roots!=expected:
             continue
+        deadline = record['expires']
+        if 'origins' in grant:
+            if __package__:
+                from . import ontology_origins
+            else:
+                import ontology_origins
+            deadline = ontology_origins.verify(grant,checkpoint,month,holder,record)
+            if deadline is None:
+                continue
         comparison = indexed(record.get('rows'),record.get('columns'))
         o.require(actual==comparison,'independent records disagree; reconcile original business keys')
         # Never publish a supplier's unredacted rows or a filesystem location.
         proof.append(dict(ref=o.digest({k:v for k,v in record.items() if k not in ('rows','columns')}),
-                          expires=record['expires']))
+                          expires=deadline))
     o.require(proof, 'no current independent record; check the authorized holder or reserve')
     return proof
+
+
+
+def _canonical(c):
+    return ''.join(unicodedata.normalize('NFKC',c).casefold().split())
+
+
+def calibrate(form,assets):
+    """Reject a mislabeled metric before handoff, even if both candidate plans agree."""
+    spec = form['assurance']
+    o.require(type(spec) is dict and set(spec)-{'calendar'}=={'concepts','trials'} and spec.get('calendar','explicit')=='explicit','expected concepts and business trials')
+    concepts = o.items(spec['concepts'])
+    trials = spec['trials']
+    o.require(2<=len(concepts)<=128 and type(trials) is list and 1<=len(trials)<=32,
+              'need contrasting concepts and bounded independent examples')
+    nodes = o.items(form['nodes'])
+    phrases = set()
+    for k,c in concepts.items():
+        o.require(set(c)-{'filters','groups'}=={'id','terms','node','measure'} and c['node'] in nodes and
+                  type(c['terms']) is list and 1<=len(c['terms'])<=64, 'invalid business concept '+k)
+        filters = c.get('filters',[])
+        o.require(type(filters) is list and all(type(f) is str and f in nodes[c['node']]['fields']
+                  for f in filters) and len(set(filters))==len(filters), 'unknown allowed filter '+k)
+        groups = c.get('groups',[])
+        o.require(type(groups) is list and all(type(f) is str and (f=='period' or f in nodes[c['node']]['fields'])
+                  for f in groups) and len(set(groups))==len(groups), 'unknown allowed grouping '+k)
+        for term in c['terms']:
+            o.require(type(term) is str and 2<=len(_canonical(term))<=128 and _canonical(term) not in phrases,
+                      'missing or ambiguous business term '+k)
+            phrases.add(_canonical(term))
+    demonstrated = set()
+    for i,case in enumerate(trials):
+        why = 'business example '+str(i+1)
+        o.require(type(case) is dict and set(case)=={'month','rows','expected'},'invalid '+why)
+        month = case['month']
+        o.period(month)
+        rows,expected = case['rows'],case['expected']
+        o.require(type(rows) is dict and set(rows)==set(o.items(assets['objects'])) and
+                  all(type(r) is list for r in rows.values()) and sum(map(len,rows.values()))<=500 and
+                  type(expected) is dict and len(expected)>=2 and expected.keys()<=concepts.keys() and
+                  all(o.number(x) for x in expected.values()) and len(set(expected.values()))>1,
+                  why+' must distinguish business definitions on a small complete fixture')
+        sample = dict(assets,objects=[dict(r,rows=rows[r['id']]) for r in assets['objects']])
+        o.require(not o.inspect(sample)['gaps'],why+' has incomplete data or joins')
+        frames = o.materialize(form,sample,month)
+        for key,target in expected.items():
+            c = concepts[key]
+            k = c['node']
+            o.require(k in frames,why+' unavailable concept '+key)
+            measure = c['measure']
+            if measure=='detail':
+                measure = ['count','*']
+            actual = project({month:frames[k]},dict(op='query',node=k,months=[month],
+                             measures={'sampleValue':measure}),policy=nodes[k].get('measures',{}))['rows']
+            o.require(actual==[[target]],why+' differs for '+key+'; review source, rule and expected example')
+            demonstrated.add(key)
+    o.require(demonstrated==concepts.keys(),'missing discriminating business example')
+    return o.digest(spec)
+
+
+
+def _calendar(text,months,available):
+    # Explicit single periods or enumerations only. Never expand a range or infer a year across years.
+    names = '一 二 三 四 五 六 七 八 九 十 十一 十二'.split()
+    choices = '|'.join(reversed(names))
+    dates = re.compile(r'(?<![0-9])(?:([12][0-9]{3})年)?(1[0-2]|0?[1-9]|'+choices+r')月|(?<![0-9])([12][0-9]{3})-(0[1-9]|1[0-2])(?![0-9-])')
+    matches = list(dates.finditer(text))
+    years = {m[:4] for m in available}
+    reason = 'confirm explicit calendar months against the original question'
+    o.require(matches and len(matches)<=120,reason)
+    remaining = dates.sub('#',text)
+    o.require(not re.search(r'[12][0-9]{3}年|[上本下每当跨去近]个?月|季度|半年|截至|从#|第#|去年|今年|明年|过去|最近',remaining),reason)
+    for match in matches:
+        o.require(not re.match(r'(?:份)?(?:至|到|起|以前|之后|之前|以来|前|后|内的前|[-~—]|[0-9]+[日号])',
+                               text[match.end():]),reason)
+    found = set()
+    for m in matches:
+        year,n,iso_year,iso_n = m.groups()
+        if not year and not iso_year:
+            o.require(len(years)==1,reason)
+            year = next(iter(years))
+        value = names.index(n)+1 if n in names else int(n or iso_n)
+        found.add((year or iso_year)+'-%02d'%value)
+    o.require(found==set(months),reason)
+
+
+def _business_check(model,grant,request):
+    spec = model['form'].get('assurance')
+    if 'assurance' not in model['form'] and 'contract' not in grant:
+        return None
+    o.require(spec is not None and grant.get('contract')==model.get('calibration')==o.digest(spec),
+              'missing or changed business calibration; verify the independent release')
+    o.require('origins' in grant,'verified upstream origins required')
+    # Only the host's original user utterance can select an approved concept.
+    text = _canonical(grant['task']['question'])
+    o.require(len(text)<=4096,'split long business requests into individual goals')
+    if 'calendar' in spec:
+        _calendar(text,request['months'],model['months'])
+    hits = []
+    for c in spec['concepts']:
+        for term in c['terms']:
+            key = _canonical(term)
+            for match in re.finditer(re.escape(key),text):
+                hits.append((match.start(),match.end(),c['id']))
+                o.require(len(hits)<=128,'ambiguous business scope; split this goal')
+    chosen = set()
+    for start,end,key in hits:
+        if any(a<=start and end<=b and (a,b)!=(start,end) for a,b,_ in hits):
+            continue
+        o.require(not text[:start].endswith(('不要','不含','不算','不是','排除','不看','剔除','非','别算','不要算','不按')),
+                  'negated business concept; confirm this goal')
+        chosen.add(key)
+    rules = [c for c in spec['concepts'] if c['id'] in chosen]
+    o.require(rules and all(c['node']==request['node'] for c in rules),
+              'business concept missing or disagrees with the approved subject; review this goal')
+    o.require(all('groups' not in c or set(request.get('group',[]))<=set(c['groups']) for c in rules),
+              'grouping outside the business definition; review grain')
+    fields = {p[0] for p in _predicates(request.get('where',[]),request['months'])}
+    o.require(all('filters' not in c or fields<=set(c['filters']) for c in rules),
+              'filter outside the business definition; review scope')
+    actual = list(request.get('measures',{}).values()) or ['detail']
+    o.require('scope' not in request and sorted(map(o.digest,actual))==sorted(o.digest(c['measure']) for c in rules),
+              'business measure differs from the independent examples')
+    return sorted(chosen)
+
+
+def _predicates(predicates,months):
+    """A small set of identities valid for every permitted snapshot, not just today's rows."""
+    o.require(type(predicates) is list and len(predicates)<=256,'expected bounded predicate list')
+    unique = {}
+    for p in predicates:
+        o.require(type(p) is list and len(p)==3,'invalid approved predicate')
+        col,op,v = p
+        o.require(type(col) is str and op in ('=','!=','>','<','>=','<=') and
+                  (type(v) is str or o.number(v)),'invalid approved predicate')
+        if (col=='period' and type(v) is str and re.fullmatch(r'[0-9]{4}-[0-9]{2}',v) and
+                type(months) is list and months and all(type(m) is str for m in months)):
+            test = {'=':operator.eq,'!=':operator.ne,'>':operator.gt,'<':operator.lt,
+                    '>=':operator.ge,'<=':operator.le}[op]
+            if all(test(m,v) for m in months):
+                continue
+        unique[o.digest(p)] = p
+    return [unique[k] for k in sorted(unique)]
 
 
 def _intent(request, revision):
@@ -251,8 +407,7 @@ def _intent(request, revision):
     plan = {k:v for k,v in request.items() if k!='revision'}
     # Conjunctive predicates commute. Keep exact types, filters, grain and ordered ranking clauses.
     if 'where' in plan:
-        o.require(type(plan['where']) is list, 'expected predicate list')
-        plan['where'] = sorted(plan['where'],key=o.digest)
+        plan['where'] = _predicates(plan['where'],plan.get('months'))
     for k in ('where','order','group'):
         if plan.get(k)==[]:
             plan.pop(k)
@@ -425,6 +580,8 @@ def _answer(model,assets,grant,q,packets,*,release=False):
             if strict:
                 r['delivery'] = 'reviewed'
                 r['independent_check'] = 'required at query and finalization'
+            if 'assurance' in form:
+                r['concepts'] = [dict(c) for c in form['assurance']['concepts'] if c['node']==key]
             records.append(r)
         allowed_docs = [dict(a,kind=o.source_kind(docs[a['id']])) for a in model['schema']['articles'] if a['id'] in articles]
         return dict(base,title=assets['title'],nodes=records,months=grant['months'],documents=allowed_docs,
@@ -438,6 +595,7 @@ def _answer(model,assets,grant,q,packets,*,release=False):
     key = q['node']
     if strict:
         task = _bind_task(grant,q)
+        concepts = _business_check(model,grant,q)
     months = q['months']
     o.require(type(months) is list and months and len(months)==len(set(months)) and set(months)<=set(grant['months']),
               'invalid period or insufficient permission')
@@ -481,6 +639,8 @@ def _answer(model,assets,grant,q,packets,*,release=False):
     result = dict(base,**response,node=key,months=months,grain=grain,source_grain=source_grain,evidence=evidence)
     result['claims'] = {m:{sid:r['kind'] for sid,r in e['proof'].items()} for m,e in evidence.items()}
     if strict:
+        if concepts:
+            result['concepts'] = concepts
         result['task'] = task
         result['population'] = {n:sorted(set(v.values())) for n,v in o.populations(form).items()
                                 if n==key or role and n==edge['right']}
@@ -514,7 +674,7 @@ def final_answer(send, request):
               result['citations']=={m:e['sources'] for m,e in result['evidence'].items()},
               'answer or explanation differs from reviewed output')
     return {k:result[k] for k in ('project','revision','snapshot','task','receipt','node','months',
-                                   'population','columns','rows','grain','citations','claims','evidence')}
+                                   'population','columns','rows','grain','citations','claims','evidence','concepts') if k in result}
 
 
 def service(provider, token, audit=None):

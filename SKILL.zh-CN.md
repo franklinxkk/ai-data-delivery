@@ -4,7 +4,7 @@ description: 根据表结构、业务口述和制度建立可计算的企业本�
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.22.0
+  version: 0.23.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -16,6 +16,8 @@ metadata:
 ---
 
 # AI Data Delivery
+
+正式交付的指标应使用[业务对照样例](references/assurance.md)和[采集来源登记](references/origins.md)。保留用户原问，由宿主独立提供经确认的口径和来源。运行 `python -I -S examples/ontology/assured.py` 可离线验证。旧项目保留原核验方式。
 
 正式交付先按[多口径建模](references/populations.md)区分全量流水和按期结算。启用[正式答复](references/reviewed.md)，由宿主从独立持有人逐键核验，先取得查询回执，再按当前授权复核展示。仅展示服务返回的最终结果。旧 field 交付接入[独立档案](references/field-witness.md)。可运行 `python -I -S examples/ontology/reviewed.py`。
 

@@ -1,6 +1,8 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.22.0
+# AI Data Delivery · 0.23.0
+
+For formal governed metrics use [independent business examples](references/assurance.md) and [verified custody](references/origins.md). Preserve the original question. The host must supply the approved contract and upstream registrations independently of the query. Try `python -I -S examples/ontology/assured.py`. Legacy projects retain their earlier checks.
 
 [简体中文](README.zh-CN.md) · [Download](https://github.com/franklinxkk/ai-data-delivery/releases) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
@@ -10,7 +12,7 @@ AI Data Delivery helps FDEs, project managers and data teams turn schemas, inter
 
 For formal handoff, separate [audit and closing populations](references/populations.md). Use [reviewed delivery](references/reviewed.md) with host-held independent records. Stage each goal, then finalize against current evidence. Display only the verified result. For existing field projects, connect an [independent registry](references/field-witness.md). Try `python -I -S examples/ontology/reviewed.py`.
 
-**Upgrading to 0.22.0**　Retain snapshots and handoff history. Refresh pinned dependencies and rebuild delivered runtimes. Review changes of [alias ownership](references/history.md) separately. Bind [monthly evidence](references/relations.md) through the host before answering original-record questions.
+**Upgrading to 0.23.0**　Retain snapshots and handoff history. Refresh pinned dependencies and rebuild delivered runtimes. Review changes of [alias ownership](references/history.md) separately. Bind [monthly evidence](references/relations.md) through the host before answering original-record questions.
 
 ## Try a handoff
 

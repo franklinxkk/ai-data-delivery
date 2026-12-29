@@ -1,6 +1,8 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.22.0
+# AI Data Delivery · 0.23.0
+
+正式交付的指标应使用[业务对照样例](references/assurance.md)和[采集来源登记](references/origins.md)。保留用户原问，由宿主独立提供经确认的口径和来源。运行 `python -I -S examples/ontology/assured.py` 可离线验证。旧项目保留原核验方式。
 
 [English](README.md) · [下载安装包](https://github.com/franklinxkk/ai-data-delivery/releases) · [更新日志](CHANGELOG.md) · [安全说明](SECURITY.zh-CN.md)
 
@@ -10,7 +12,7 @@
 
 正式交付先按[多口径建模](references/populations.md)区分全量流水和按期结算。启用[正式答复](references/reviewed.md)，由宿主从独立持有人逐键核验，先取得查询回执，再按当前授权复核展示。仅展示服务返回的最终结果。旧 field 交付接入[独立档案](references/field-witness.md)。可运行 `python -I -S examples/ontology/reviewed.py`。
 
-**升级到 0.22.0**　保留旧快照和交接历史，重装固定依赖并重建交付运行包。旧别名换绑需逐项核对。要求原件的任务由宿主复核，接手 Agent 仅凭口述无法出数。参见[别名历史](references/history.md)与[逐月证据](references/relations.md)。
+**升级到 0.23.0**　保留旧快照和交接历史，重装固定依赖并重建交付运行包。旧别名换绑需逐项核对。要求原件的任务由宿主复核，接手 Agent 仅凭口述无法出数。参见[别名历史](references/history.md)与[逐月证据](references/relations.md)。
 
 ## 先跑一次交接
 

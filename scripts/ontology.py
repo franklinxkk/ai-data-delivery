@@ -372,8 +372,9 @@ def conflicts(form,assets,month):
 
 
 def plan(form, assets):
-    require(set(form)<={'project','nodes','parameters','checks','gaps','notes','links','entities','evidence','conflicts','delivery'} and form['project']==assets['project'], 'project or form mismatch')
+    require(set(form)<={'project','nodes','parameters','checks','gaps','notes','links','entities','evidence','conflicts','delivery','assurance'} and form['project']==assets['project'], 'project or form mismatch')
     require(form.get('delivery','reviewed')=='reviewed', 'unsupported delivery mode')
+    require('assurance' not in form or form.get('delivery')=='reviewed','assurance requires reviewed delivery')
     nodes = items(form['nodes'])
     tables = items(assets['objects'])
     docs = items(assets['documents'])
@@ -584,6 +585,13 @@ def publish(form, assets, months, prior=None):
     model = dict(format=FORMAT,schema=survey,form=copy.deepcopy(form),months=list(months),checks=checks,
                  holds={m:conflicts(form,assets,m) for m in months},
                  results={m:{k:digest(r) for k,r in frame.items()} for m,frame in history.items()})
+    if 'assurance' in form:
+        # The runtime projection also grades independent, synthetic business examples.
+        if __package__:
+            from .ontology_api import calibrate
+        else:
+            from ontology_api import calibrate
+        model['calibration'] = calibrate(form,assets)
     if prior:
         model['prior'] = prior
     model['revision'] = digest(model)
@@ -638,7 +646,7 @@ def create(path,value):
 
 
 def deliver(model, assets, dest):
-    """Install the reviewed graph and its two-file runtime without customer data, keys or grants."""
+    """Install the reviewed graph and its read-only runtime without customer data, keys or grants."""
     verify(model, assets)
     rebuilt = publish(model['form'], assets, model['months'], model.get('prior'))
     require(rebuilt==model, 'replay differs from published graph')
@@ -648,7 +656,7 @@ def deliver(model, assets, dest):
         work = Path(scratch)/'package'
         work.mkdir()
         create(work/'model.json',model)
-        for name in ['ontology.py','ontology_api.py']:
+        for name in ['ontology.py','ontology_api.py','ontology_origins.py']:
             shutil.copyfile(Path(__file__).with_name(name),work/name)
         create(work/'manifest.json',{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in work.iterdir()})
         work.rename(dest)
