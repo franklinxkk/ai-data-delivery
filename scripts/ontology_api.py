@@ -166,6 +166,132 @@ def project(frames, request, role=None, policy=None):
     return result
 
 
+def reviewed(form, grant):
+    """A grant can require formal delivery for a legacy model, never opt out of a published policy."""
+    o.require('delivery' not in grant or grant['delivery']=='reviewed', 'unknown delivery policy')
+    return ('delivery' in form or 'delivery' in grant or 'controls' in grant or 'task' in grant or
+            any('independent' in n for n in form['nodes']))
+
+
+def collect(grant, fetch):
+    """Host adapter. Read authorized holders independently, including reserves. Never accept a URL from a request."""
+    packets = {}
+    for checkpoint,rule in grant['controls'].items():
+        for month in grant['months']:
+            for holder in rule['holders']:
+                try:
+                    record = fetch(holder, checkpoint, month)
+                except (OSError, LookupError):
+                    continue
+                if record is not None:
+                    packets.setdefault(checkpoint,{}).setdefault(month,{})[holder] = record
+    return packets
+
+
+def _origins(values):
+    o.require(type(values) is list and values and all(type(x) is str and x.strip() for x in values),
+              'need registered source lineage')
+    return {v.strip().casefold() for v in values}
+
+
+def _reconcile(checkpoint, grain, frame, month, grant, packets):
+    """Compare the exact business population, not a count, a digest supplied by a caller, or a matching sum."""
+    rule = grant.get('controls',{}).get(checkpoint)
+    o.require(type(rule) is dict and type(rule.get('holders')) is dict, 'missing independent registry')
+    main = _origins(rule['primary'])
+    records = packets.get(checkpoint,{}).get(month,{})
+    proof = []
+    columns = frame['columns']
+    o.require(grain, 'independent comparison needs business keys')
+    def indexed(rows, names):
+        o.require(type(rows) is list and len(rows)<=50000 and type(names) is list
+                  and len(names)==len(columns) and set(names)==set(columns), 'invalid independent projection')
+        pos = [names.index(k) for k in columns]
+        ids = [names.index(k) for k in grain]
+        out = {}
+        for row in rows:
+            o.require(type(row) is list and len(row)==len(columns) and
+                      all(v is None or type(v) is str or o.number(v) for v in row), 'invalid independent record')
+            key = tuple(row[i] for i in ids)
+            o.require(key not in out and all(v not in (None,'') for v in key), 'duplicate or missing independent key')
+            out[key] = o.digest([row[i] for i in pos])
+        return out
+    actual = indexed(frame['rows'],columns)
+    for holder,roots in sorted(rule['holders'].items()):
+        expected = _origins(roots)
+        if main & expected:
+            continue
+        record = records.get(holder)
+        if not isinstance(record,dict):
+            continue
+        if (record.get('complete') is not True or record.get('holder')!=holder or
+                record.get('project')!=grant['project'] or record.get('revision')!=grant['revision'] or
+                record.get('month')!=month or record.get('checkpoint')!=checkpoint or
+                not o.number(record.get('expires')) or record['expires']<=time.time() or
+                type(record.get('ref')) is not str or not record['ref'].strip()):
+            continue
+        try:
+            actual_roots = _origins(record.get('roots'))
+        except ValueError:
+            continue
+        if actual_roots!=expected:
+            continue
+        comparison = indexed(record.get('rows'),record.get('columns'))
+        o.require(actual==comparison,'independent records disagree; reconcile original business keys')
+        # Never publish a supplier's unredacted rows or a filesystem location.
+        proof.append(dict(ref=o.digest({k:v for k,v in record.items() if k not in ('rows','columns')}),
+                          expires=record['expires']))
+    o.require(proof, 'no current independent record; check the authorized holder or reserve')
+    return proof
+
+
+def _intent(request, revision):
+    o.require(type(request) is dict and request.get('op')=='query'
+              and request.get('revision',revision)==revision, 'invalid approved intent')
+    plan = {k:v for k,v in request.items() if k!='revision'}
+    # Conjunctive predicates commute. Keep exact types, filters, grain and ordered ranking clauses.
+    if 'where' in plan:
+        o.require(type(plan['where']) is list, 'expected predicate list')
+        plan['where'] = sorted(plan['where'],key=o.digest)
+    for k in ('where','order','group'):
+        if plan.get(k)==[]:
+            plan.pop(k)
+    return o.digest(plan)
+
+
+def _bind_task(grant,request):
+    task = grant.get('task')
+    o.require(type(task) is dict and all(type(task.get(k)) is str and task[k].strip()
+              for k in ('id','subject','question')), 'host must bind an independent task and subject')
+    o.require(_intent(task.get('request'),grant['revision'])==_intent(request,grant['revision']),
+              'request differs from the authorized business intent')
+    return o.digest(task)
+
+
+def _verify_paths(nodes, name, frames, model, month, grant, packets):
+    """An upstream review is inherited. A separate dimension must cover its own path."""
+    seen,proof = {},{}
+    missing = {n for item in o.population_review(model['form']) for n in item['nodes']}
+    def walk(key):
+        if key not in nodes:
+            return False
+        if key in seen:
+            return seen[key]
+        n = nodes[key]
+        o.require(key not in missing, 'explicit receipt population required for this path')
+        parents = [walk(p) for p in n['depends']]
+        covered = all(parents)
+        if 'independent' in n:
+            anchor = n['independent']
+            o.require(o.digest(frames[key])==model['results'][month][key], 'independent input changed')
+            proof[anchor] = _reconcile(anchor,n['grain'],frames[key],month,grant,packets)
+            covered = True
+        seen[key] = covered
+        return covered
+    o.require(walk(name) and proof, 'uncovered business data path; map an independent checkpoint')
+    return proof
+
+
 def review_lineage(form, nodes, docs, grant, month, trace):
     """A host may tighten a published rule. Neither a request nor an article can approve itself."""
     policy = grant.get('requires', {})
@@ -195,6 +321,10 @@ def review_lineage(form, nodes, docs, grant, month, trace):
                     fact['review_gap'] = 'source does not cover the entire month '+sid
                     break
             record = checks.get(sid)
+            if reviewed(form,grant) and (kind=='unclassified' or kind=='manual' and
+                    (not needs or any(p['source']==sid for p in fact['parameters'].values()))):
+                fact['review_gap'] = 'a formal result requires reviewed evidence for '+sid
+                break
             if kind=='unclassified' and not needs and record is None:
                 proof[sid] = dict(kind=kind,attested=False)
                 continue
@@ -229,7 +359,7 @@ def provenance(model, month, key, articles, traces):
     return dict(available=True,**fact)
 
 
-def answer(model,assets,grant,q):
+def _answer(model,assets,grant,q,packets,*,release=False):
     o.verify(model,assets)
     form = model['form']
     nodes = o.plan(form,assets)
@@ -247,10 +377,21 @@ def answer(model,assets,grant,q):
     o.require(raw<=tables.keys() and articles<=docs.keys() and withdrawn<=docs.keys(),'unavailable source')
     base = dict(ok=True,project=form['project'],revision=rev,snapshot=model['schema']['snapshot'])
     what = q['op']
+    strict = reviewed(form,grant)
+    if strict:
+        o.require(not raw,'reviewed delivery cannot grant raw tables')
+        o.require(what in ('catalog','document','query','finalize'), 'reviewed delivery requires finalize')
+    if what=='finalize':
+        o.require(strict and set(q)<={'op','revision','request','receipt'} and
+                  type(q.get('request')) is dict and q['request'].get('op')=='query',
+                  'only staged queries can be finalized')
+        fresh = _answer(model,assets,grant,q['request'],packets,release=True)
+        o.require(q.get('receipt')==fresh['receipt'],'stale or unrelated result; stage again')
+        return dict(fresh,state='final',citations={m:e['sources'] for m,e in fresh['evidence'].items()})
     if what=='validate':
         o.require(set(q)<={'op','request','citations','receipt','revision','claims'} and
                   type(q.get('request')) is dict and q['request'].get('op')=='query','only query receipts can be verified')
-        fresh = answer(model,assets,grant,q['request'])
+        fresh = _answer(model,assets,grant,q['request'],packets)
         o.require(fresh['receipt']==q.get('receipt'), 'stale result, rerun query')
         expected = {m:sorted(x['sources']) for m,x in fresh['evidence'].items()}
         o.require(q.get('citations')==expected,'explanation sources differ from current monthly evidence')
@@ -271,6 +412,7 @@ def answer(model,assets,grant,q):
     if what=='catalog':
         o.require(set(q)<={'op','revision'},'unsupported catalog scope')
         records = []
+        populations = o.populations(form)
         for key,n in nodes.items():
             if key not in permitted:
                 continue
@@ -278,16 +420,24 @@ def answer(model,assets,grant,q):
             r['availability'] = {m:provenance(model,m,key,articles,traces) for m in traces}
             r['sources'] = sorted({s for f in r['availability'].values() for s in f['sources']})
             r['depends'] = [k for k in r['depends'] if k in permitted|raw]
+            if populations[key]:
+                r['population'] = sorted(set(populations[key].values()))
+            if strict:
+                r['delivery'] = 'reviewed'
+                r['independent_check'] = 'required at query and finalization'
             records.append(r)
         allowed_docs = [dict(a,kind=o.source_kind(docs[a['id']])) for a in model['schema']['articles'] if a['id'] in articles]
         return dict(base,title=assets['title'],nodes=records,months=grant['months'],documents=allowed_docs,
                     tables=[r for r in model['schema']['objects'] if r['id'] in raw],
                     relations=[r for r in assets['relations'] if {r['left'],r['right']}<=raw],
                     entities={k:v for k,v in form.get('entities',{}).items() if k in raw},
-                    links=[e for e in form.get('links',[]) if {e['left'],e['right']}<=permitted],
+                    links=[{k:v for k,v in e.items() if k!='combine'} for e in form.get('links',[])
+                           if {e['left'],e['right']}<=permitted],
                     gaps=form.get('gaps',[]),notes=form.get('notes',''))
     o.require(what=='query' and q['node'] in permitted,'unknown or ungranted capability')
     key = q['node']
+    if strict:
+        task = _bind_task(grant,q)
     months = q['months']
     o.require(type(months) is list and months and len(months)==len(set(months)) and set(months)<=set(grant['months']),
               'invalid period or insufficient permission')
@@ -296,17 +446,22 @@ def answer(model,assets,grant,q):
     if 'join' in q:
         edge = o.items(form.get('links',[]))[q['join']]
         o.require(edge['left']==key and edge['right'] in permitted,'join is not granted')
+        if strict:
+            o.check_link_population(o.populations(form),edge)
         right = nodes[edge['right']]
         role = (dict(edge,measures=right.get('measures',{})),parents)
     for m in months:
-        sources,parameters,proof = set(),{},{}
+        sources,parameters,proof,checks = set(),{},{},{}
         def get(name):
             f = provenance(model,m,name,articles,traces)
             o.require(f['available'],name+' '+m+' '+f.get('reason','')+'; refresh or request an adjudicated release')
             sources.update(f['sources'])
             parameters.update(f['parameters'])
             proof.update(f['proof'])
-            frame = o.materialize(form,assets,m,name)[name]
+            parts = o.materialize(form,assets,m,name)
+            frame = parts[name]
+            if strict:
+                checks.update(_verify_paths(nodes,name,parts,model,m,grant,packets))
             o.require(o.digest(frame)==model['results'][m][name] and frame['sources']==f['sources'],'computed result differs from approved release')
             return frame
         frame = get(key)
@@ -316,6 +471,8 @@ def answer(model,assets,grant,q):
         frames[m] = frame
         evidence[m] = dict(sources=sorted(sources),parameters=parameters,proof=proof,
                            versions={s:docs[s]['version'] for s in sorted(sources)})
+        if strict:
+            evidence[m]['independent'] = checks
     response = project(frames,q,role=role,policy=nodes[key].get('measures',{}))
     source_grain = nodes[key]['grain']
     if response.get('scope')=='matched_parent':
@@ -323,8 +480,41 @@ def answer(model,assets,grant,q):
     grain = q.get('group',[]) if q.get('measures') else ['period']+source_grain
     result = dict(base,**response,node=key,months=months,grain=grain,source_grain=source_grain,evidence=evidence)
     result['claims'] = {m:{sid:r['kind'] for sid,r in e['proof'].items()} for m,e in evidence.items()}
-    result['receipt'] = o.digest([q,result])
+    if strict:
+        result['task'] = task
+        result['population'] = {n:sorted(set(v.values())) for n,v in o.populations(form).items()
+                                if n==key or role and n==edge['right']}
+        result['authorization'] = o.digest(grant)
+        result['receipt'] = o.digest([q,result])
+        if not release:
+            return dict(base,state='staged',task=task,receipt=result['receipt'])
+    else:
+        result['receipt'] = o.digest([q,result])
     return result
+
+
+def answer(model,assets,grant,q,packets=None):
+    """The fifth argument is an independently read host input. HTTP clients cannot supply it."""
+    return _answer(model,assets,grant,q,{} if packets is None else packets)
+
+
+def final_answer(send, request):
+    """Two trips to an authenticated host. Return only the server's final values and explanation fields."""
+    o.require(type(request) is dict and request.get('op')=='query','expected a query')
+    staged = send(request)
+    o.require(staged.get('ok') is True and staged.get('state')=='staged'
+              and 'rows' not in staged and staged.get('receipt'), 'formal query was not staged')
+    result = send(dict(op='finalize',request=request,receipt=staged['receipt'],revision=staged['revision']))
+    o.require(result.get('ok') is True and result.get('state')=='final' and
+              all(result[k]==staged[k] for k in ('project','revision','snapshot','task','receipt')) and
+              result['node']==request['node'] and result['months']==request['months'],
+              'result no longer matches the staged task')
+    content = {k:v for k,v in result.items() if k not in ('receipt','state','citations')}
+    o.require(o.digest([request,content])==staged['receipt'] and
+              result['citations']=={m:e['sources'] for m,e in result['evidence'].items()},
+              'answer or explanation differs from reviewed output')
+    return {k:result[k] for k in ('project','revision','snapshot','task','receipt','node','months',
+                                   'population','columns','rows','grain','citations','claims','evidence')}
 
 
 def service(provider, token, audit=None):
@@ -351,17 +541,19 @@ def service(provider, token, audit=None):
                 q = json.loads(self.rfile.read(size))
                 before = provider()
                 stamp = o.digest(before)
-                result = answer(*before,q)
+                result = answer(*before[:3],q,*before[3:])
+                if audit:
+                    audit(json.loads(json.dumps(q)),json.loads(json.dumps(result)))
                 current = provider()
                 o.require(o.digest(current)==stamp and time.time()<current[2]['expires'],'approval changed')
                 for event in result.get('evidence',{}).values():
+                    for records in event.get('independent',{}).values():
+                        o.require(all(time.time()<r['expires'] for r in records),'independent evidence expired')
                     for sid,r in event['proof'].items():
                         if r['attested']:
                             review = current[2]['attestations'][sid]
                             o.require('expires' not in review or time.time()<review['expires'],
                                       'evidence review expired; refresh')
-                if audit:
-                    audit(q,result)
             except (ValueError, KeyError, TypeError, OSError, sqlite3.Error, IndexError, OverflowError, AttributeError, RecursionError) as err:
                 why = str(err)[:240] if isinstance(err,ValueError) else 'invalid request or unavailable approved assets'
                 return self.send_json(422,dict(ok=False,error=why))
@@ -373,7 +565,11 @@ if __name__=='__main__':
     p = argparse.ArgumentParser(description=__doc__)
     for key in ('model','assets','grant'):
         p.add_argument(key)
+    p.add_argument('--witnesses',help='host-only file of separately acquired, scoped independent records')
     a = p.parse_args()
-    with service(lambda:tuple(o.read(f) for f in (a.model,a.assets,a.grant)),os.environ.get('ONTOLOGY_TOKEN')) as server:
+    def load():
+        context = tuple(o.read(f) for f in (a.model,a.assets,a.grant))
+        return context+(o.read(a.witnesses),) if a.witnesses else context
+    with service(load,os.environ.get('ONTOLOGY_TOKEN')) as server:
         print('http://127.0.0.1:'+str(server.server_port)+'/v1',flush=True)
         server.serve_forever()

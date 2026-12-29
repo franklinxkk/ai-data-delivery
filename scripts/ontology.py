@@ -74,10 +74,79 @@ def source_kind(doc):
     return kind
 
 
+def population_review(form):
+    """Identify decisions the author must make without guessing intent from names or SQL."""
+    gaps = []
+    for table,spec in form.get('evidence',{}).items():
+        if 'cutoff' not in spec:
+            continue
+        readers = [n for n in form['nodes'] if table in n['depends']]
+        undecided = [n['id'] for n in readers if table not in n.get('population',{})]
+        if undecided:
+            gaps.append(dict(table=table,nodes=undecided,
+                reason='shared_receipt_table' if len(readers)>1 else 'implicit_cutoff',
+                suggestion='Specify population on each direct reader: cutoff for closing, all for every arrival.'))
+    return gaps
+
+
+def _confirm_mix(key,combine,inputs,findings=None):
+    mixed = {table for table,modes in inputs.items() if len(modes)>1}
+    if not (type(combine) is list and all(type(t) is str for t in combine)
+            and len(combine)==len(mixed) and set(combine)==mixed):
+        if findings is None:
+            raise ValueError('review combined populations '+key+'; declare combine='+str(sorted(mixed)))
+        findings.append(dict(id=key,reason='population_mix',tables=sorted(mixed),
+            suggestion='Check dependencies first. Separate time scopes or confirm the exact tables in combine.'))
+    return {table:'mixed' if table in mixed else next(iter(modes))
+            for table,modes in inputs.items()}
+
+
+def check_link_population(scopes,edge,*,findings=None):
+    """A separately published join can also merge populations outside a node's SQL."""
+    inputs = {}
+    for endpoint in ('left','right'):
+        for table,scope in scopes[edge[endpoint]].items():
+            inputs.setdefault(table,set()).add(scope)
+    return _confirm_mix(edge['id'],edge.get('combine',[]),inputs,findings)
+
+
+def populations(form,*,findings=None):
+    """Effective scopes, including inherited inputs. Only direct readers can select a scope."""
+    dated = {k for k,v in form.get('evidence',{}).items() if 'cutoff' in v}
+    result = {}
+    for n in form['nodes']:
+        key = n['id']
+        direct = n.get('population',{})
+        require(type(direct) is dict and direct.keys()<=dated.intersection(n['depends'])
+                and all(v in ('all','cutoff') for v in direct.values()),
+                'invalid population '+key+'; use cutoff or all on direct dated receipt tables')
+        inputs = {}
+        for dep in n['depends']:
+            if dep in dated:
+                inputs.setdefault(dep,set()).add(direct.get(dep,'cutoff'))
+            for table,scope in result.get(dep,{}).items():
+                inputs.setdefault(table,set()).add(scope)
+        result[key] = _confirm_mix(key,n.get('combine',[]),inputs,findings)
+    return result
+
+
+def review_populations(form,assets):
+    """Auditor view. Report all implicit or mixed scopes before a full build."""
+    require(form['project']==assets['project'], 'wrong project')
+    evidence_contract(form,items(assets['objects']))
+    nodes,edges = [],[]
+    scopes = populations(form,findings=nodes)
+    for edge in form.get('links',[]):
+        check_link_population(scopes,edge,findings=edges)
+    return dict(project=assets['project'],snapshot=digest(assets),form_digest=digest(form),
+                gaps=population_review(form),population=scopes,node_reviews=nodes,link_reviews=edges)
+
+
 def node_parameters(form, node):
-    # Cutoff dates participate in row selection before SQL is evaluated.
+    # Raw audit records use no closing rule unless SQL explicitly references it.
     return parameter_names(node) | {spec['cutoff'] for table in node['depends']
-                                    if 'cutoff' in (spec:=form.get('evidence',{}).get(table,{}))}
+                                    if node.get('population',{}).get(table)!='all'
+                                    and 'cutoff' in (spec:=form.get('evidence',{}).get(table,{}))}
 
 
 def requirements(form, node, rules):
@@ -209,10 +278,10 @@ def evidence_contract(form,tables):
                     'missing receipt calendar or cutoff parameter '+key)
 
 
-def eligible_rows(form, table, month):
+def eligible_rows(form, table, month, scope='cutoff'):
     """Use the same as-of population for evidence checks and the reviewed SQL."""
     spec = form.get('evidence',{}).get(table['id'],{})
-    if 'received' not in spec:
+    if 'received' not in spec or scope=='all':
         return table['rows']
     day = active(form,month)[spec['cutoff']]['value']
     require(type(day) is int and 1<=day<=31,'invalid close day')
@@ -221,23 +290,43 @@ def eligible_rows(form, table, month):
     return [r for r in table['rows'] if datetime.date.fromisoformat(r[pos])<=close]
 
 
+def _calendar(spec,tables):
+    c = spec['calendar']
+    host = tables[c['table']]
+    key,day = [host['columns'].index(k) for k in (host['key'],c['date'])]
+    return next(iter(c['on'])), {r[key]:datetime.date.fromisoformat(r[day]) for r in host['rows']}
+
+
+def _input_rows(form,tables,n,name,month):
+    """Changing receipt scope must never expose another event month to the node."""
+    table = tables[name]
+    explicit = n.get('population',{})
+    rows = eligible_rows(form,table,month,explicit.get(name,'cutoff'))
+    spec = form.get('evidence',{}).get(name,{})
+    if 'cutoff' not in spec or (name not in explicit and 'delivery' not in form):
+        return rows
+    ref,dates = _calendar(spec,tables)
+    index = table['columns'].index(ref)
+    return (r for r in rows if dates[r[index]].isoformat()[:7]==month)
+
+
 def conflicts(form,assets,month):
     """Compare all winning revisions before SQL can discard ties by sorting on receipt IDs."""
     tables = items(assets['objects'])
     problems = {}
-    for name,spec in form.get('evidence',{}).items():
+    evidence = form.get('evidence',{})
+    scopes = {(name,n.get('population',{}).get(name,'cutoff')) for n in form['nodes']
+              for name in n['depends'] if name in evidence}
+    for name,scope in sorted(scopes):
+        spec = evidence[name]
         table = tables[name]
         dates = {}
         if 'calendar' in spec:
-            c = spec['calendar']
-            host = tables[c['table']]
-            ref = next(iter(c['on']))
-            dates = {r[host['columns'].index(host['key'])]:datetime.date.fromisoformat(r[host['columns'].index(c['date'])])
-                     for r in host['rows']}
+            ref,dates = _calendar(spec,tables)
         # A disputed event date or parent link must not partition away the other
         # copy of the same revision. Keep a local winner and look up all its peers.
         grouped, winners = {}, {}
-        for vals in eligible_rows(form,table,month):
+        for vals in eligible_rows(form,table,month,scope):
             r = dict(zip(table['columns'],vals))
             event_month = month
             if 'calendar' in spec:
@@ -255,28 +344,36 @@ def conflicts(form,assets,month):
             if 'calendar' in spec and len({dates[r[ref]] for r in rows})>1:
                 # For self-dated receipts, the business date is material even
                 # when the form lists only the amount under values.
-                field = c['date'] if host is table else ref
+                c = spec['calendar']
+                field = c['date'] if c['table']==name else ref
                 if field not in fields:
                     fields.append(field)
             if fields:
-                problems.setdefault(name,[]).append(dict(key=dict(zip(spec['key'],k)),revision=highest,
-                    fields=fields,records=[r[table['key']] for r in rows]))
+                problem = dict(key=dict(zip(spec['key'],k)),revision=highest,
+                               fields=fields,records=[r[table['key']] for r in rows])
+                if (name,'all') in scopes:
+                    problem['population'] = scope
+                problems.setdefault((name,scope),[]).append(problem)
     disabled = {}
     for n in form['nodes']:
-        deps = set()
+        deps = {}
         for k in n['depends']:
-            if k in problems:
-                deps.add(k)
-            deps.update(disabled.get(k,{}))
+            direct = problems.get((k,n.get('population',{}).get(k,'cutoff')))
+            if direct:
+                deps.setdefault(k,{})[direct[0].get('population','cutoff')] = direct
+            for table,groups in disabled.get(k,{}).items():
+                deps.setdefault(table,{}).update(groups)
         if deps:
-            disabled[n['id']] = {k:problems[k] for k in sorted(deps)}
+            disabled[n['id']] = deps
     if disabled and form.get('conflicts')!='isolate':
         raise ValueError('conflicting highest revision '+month+' '+str(problems)[:800])
-    return disabled
+    return {node:{table:[p for mode in sorted(groups) for p in groups[mode]]
+                  for table,groups in deps.items()} for node,deps in disabled.items()}
 
 
 def plan(form, assets):
-    require(set(form)<={'project','nodes','parameters','checks','gaps','notes','links','entities','evidence','conflicts'} and form['project']==assets['project'], 'project or form mismatch')
+    require(set(form)<={'project','nodes','parameters','checks','gaps','notes','links','entities','evidence','conflicts','delivery'} and form['project']==assets['project'], 'project or form mismatch')
+    require(form.get('delivery','reviewed')=='reviewed', 'unsupported delivery mode')
     nodes = items(form['nodes'])
     tables = items(assets['objects'])
     docs = items(assets['documents'])
@@ -290,6 +387,13 @@ def plan(form, assets):
                 'incomplete semantic evidence set; include every required article')
     require(nodes and not {x.lower() for x in tables}.intersection(x.lower() for x in nodes), 'node absent or shadows asset')
     evidence_contract(form,tables)
+    scopes = populations(form)
+    reviewed = 'delivery' in form or any('independent' in n for n in nodes.values())
+    if reviewed:
+        gaps = population_review(form)
+        if gaps:
+            gap = gaps[0]
+            raise ValueError('unconfirmed population '+gap['table']+' '+str(gap['nodes'])+'; '+gap['suggestion'])
     params = form.get('parameters', {})
     for key, rows in params.items():
         ident(key)
@@ -307,14 +411,22 @@ def plan(form, assets):
             complete_sets([r['source']])
             prev = r['since']
     known = set(tables)
+    anchors = set()
     for key, n in nodes.items():
-        require(set(n)<={'id','name','description','grain','fields','sources','depends','sql','source','select','where','group','measures','requires'},
+        require(set(n)<={'id','name','description','grain','fields','sources','depends','sql','source','select','where','group','measures','requires','population','combine','independent'},
                 'unsupported mapping property '+key)
+        if 'independent' in n:
+            anchor = ident(n['independent']).lower()
+            require(anchor not in anchors, 'duplicate independent check '+key)
+            anchors.add(anchor)
         require(n['name'] and n['description'] and n['fields'] and n['sources'] and set(n['sources'])<=docs.keys(), 'missing meaning/source '+key)
         requirements(form,n, n.get('requires',{}))
         complete_sets(n['sources'])
-        require(n['depends'] and set(n['depends'])<=known, 'forward or missing dependency '+key)
-        require(isinstance(n['grain'],list) and set(n['grain'])<=n['fields'].keys(), 'unknown grain '+key)
+        require(n['depends'] and len(n['depends'])==len(set(n['depends'])) and set(n['depends'])<=known,
+                'forward, repeated or missing dependency '+key)
+        require(isinstance(n['grain'],list) and len(set(n['grain']))==len(n['grain'])
+                and set(n['grain'])<=n['fields'].keys(), 'unknown or repeated grain '+key)
+        require('independent' not in n or n['grain'], 'independent check needs keyed grain '+key)
         for c, meaning in n['fields'].items():
             ident(c)
             require(c.lower()!='period' and isinstance(meaning,str) and meaning.strip(), 'missing field meaning or reserved period')
@@ -324,10 +436,13 @@ def plan(form, assets):
         sql = statement(n)
         require(re.match(r'\s*(SELECT|WITH)\b',sql,re.I) and len(sql)<30000, 'expected reviewed SELECT '+key)
         known.add(key)
+    require(not reviewed or anchors, 'reviewed delivery needs at least one independent checkpoint')
     for k,meaning in form.get('entities',{}).items():
         require(k in tables and type(meaning) is str and meaning.strip(), 'unknown or empty object '+k)
     for k,edge in items(form.get('links',[])).items():
         left,right = nodes[edge['left']],nodes[edge['right']]
+        if reviewed or 'combine' in edge:
+            check_link_population(scopes,edge)
         require(edge['name'] and edge['on'] and set(edge['on'])<=set(left['fields']) and
                 list(edge['on'].values())==right['grain'], 'join must reference one full business key '+k)
     return nodes
@@ -394,22 +509,25 @@ def materialize(form, assets, month, target=None):
         if k in wanted:
             wanted.update(n['depends'])
     data = {}
-    with closing(sqlite3.connect(':memory:',cached_statements=0)) as db:
-        db.execute('PRAGMA trusted_schema=OFF')
-        if hasattr(db,'setlimit'):
-            db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 2000000)
-        for t in assets['objects']:
-            if t['id'] in wanted:
-                put(db,t['id'],t['columns'],eligible_rows(form,t,month))
-        for k,n in nodes.items():
-            if k not in wanted:
-                continue
-            if k in blocked:
-                continue
-            sources = provenance[k]['sources']
-            require(all(docs[d]['month']<=month for d in sources), k+' cites future documents')
+    tables = items(assets['objects'])
+    for k,n in nodes.items():
+        if k not in wanted or k in blocked:
+            continue
+        sources = provenance[k]['sources']
+        require(all(docs[d]['month']<=month for d in sources), k+' cites future documents')
+        # Siblings may read different rows from the same physical table. Only materialize
+        # this node's declared inputs. A parent result is never silently re-scoped.
+        with closing(sqlite3.connect(':memory:',cached_statements=0)) as db:
+            db.execute('PRAGMA trusted_schema=OFF')
+            if hasattr(db,'setlimit'):
+                db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 2000000)
+            for dep in n['depends']:
+                if dep in tables:
+                    put(db,dep,tables[dep]['columns'],_input_rows(form,tables,n,dep,month))
+                else:
+                    frame = data[dep]
+                    put(db,dep,frame['columns'],frame['rows'])
             result = run_node(db,n,env)
-            put(db,k,result['columns'],result['rows'])
             data[k] = dict(result,sources=sorted(sources))
     return data
 
@@ -538,7 +656,7 @@ def deliver(model, assets, dest):
 
 if __name__=='__main__':
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('action',choices=['inspect','build','amend','deliver'])
+    ap.add_argument('action',choices=['inspect','review','build','amend','deliver'])
     ap.add_argument('assets')
     ap.add_argument('output',type=Path)
     ap.add_argument('--form')
@@ -549,6 +667,8 @@ if __name__=='__main__':
     src = read(args.assets)
     if args.action=='inspect':
         create(args.output,inspect(src))
+    elif args.action=='review':
+        create(args.output,review_populations(read(args.form),src))
     elif args.action=='deliver':
         deliver(read(args.model),src,args.output)
     elif args.action=='build':

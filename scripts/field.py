@@ -89,7 +89,7 @@ def build(host,task,base,prior=None):
     rows=copy.deepcopy(prior['cards']) if prior else []
     impact=[]
     for raw in task['cards']:
-        shape(raw,'id revision since until unit terms patterns grammar exclude assets model examples basis replaces closure witness decisions calendar recheck',
+        shape(raw,'id revision since until unit terms patterns grammar exclude assets model examples basis replaces closure witness decisions calendar recheck registry',
               'id revision since assets model examples basis','capability')
         card=copy.deepcopy(raw)
         key,rev=card['id'],card['revision']
@@ -120,6 +120,8 @@ def build(host,task,base,prior=None):
             require(t['key'] and not field_assets._contract_error(t),f'{name}: invalid asset rule')
         require(any(t.get('compare') for t in assets.values()),'at least one independent transaction comparison required')
         field_recheck.validate(card,mode)
+        if previous and 'registry' in latest:
+            require('registry' in card,key+': retain external registry verification on revisions')
         if previous and 'anchor' in latest.get('recheck',{}):
             require('anchor' in card.get('recheck',{}),
                     key+': retain the independent event control when revising a protected capability')
@@ -195,7 +197,7 @@ def lineage(graph, contract):
                     item+': register the actual input field')
 
 
-def run_one(host,package,folder,request,*,internal_id=None,baseline=None):
+def run_one(host,package,folder,request,*,internal_id=None,baseline=None,registry=None):
     """All files except the question and optional independent reading IDs belong to the trusted host."""
     shape(request,'question month readings','question month','request')
     month=period(request['month'])
@@ -248,13 +250,18 @@ def run_one(host,package,folder,request,*,internal_id=None,baseline=None):
             meta['checks']=attempts
             if issues:return dict(status='HOLD',issues=issues,dependencies=graph,**meta)
             meta['channel'],proof=picked
-            if 'recheck' in card:
+            if 'recheck' in card or 'registry' in card:
                 for ref in (x for seq in graph.values() for x in seq if x.startswith('@') and '.' in x):
                     table,column=ref[1:].split('.',1)
                     require(column in contract[table]['key']+contract[table]['compare'],ref+': include in independent check')
+            if 'recheck' in card:
                 confirmed,issues=field_recheck.inspect(folder,project,batch,month,sha,card,db,report,attempts)
                 if issues:return dict(status='HOLD',issues=issues,dependencies=graph,**meta)
                 meta['confirmed']=confirmed
+            if 'registry' in card:
+                verified,issues=field_recheck.registry_check(registry,folder,project,batch,month,sha,card,db,report,attempts)
+                if issues:return dict(status='HOLD',issues=issues,dependencies=graph,**meta)
+                meta['registry']=verified
         else:
             proof=read(folder/'proof.json').get(card['id'])
             if not isinstance(proof,dict):return stop('proof','本项缺少业务原件','请提供该口径当期独立核对材料。')
@@ -269,14 +276,14 @@ def run_one(host,package,folder,request,*,internal_id=None,baseline=None):
     return dict(status='OK',value=report['value'],source=proof['source'],dependencies=graph,profile=profile,
                 basis='direct' if 'expected' in proof else 'calibrated',**meta)
 
-def evaluate(host,package,folder,request,*,internal_id=None,baseline=None):
+def evaluate(host,package,folder,request,*,internal_id=None,baseline=None,registry=None):
     try:
-        return run_one(host,package,folder,request,internal_id=internal_id,baseline=baseline)
+        return run_one(host,package,folder,request,internal_id=internal_id,baseline=baseline,registry=registry)
     except (KeyError,ValueError,TypeError,OSError,sqlite3.Error,IndexError,OverflowError,AttributeError) as e:
         return blocked('HOLD','execution',str(e)[:320],'检查审批、原件、业务定义及实际列名，保留旧交付。')
 
 
-def certify(host,root,folder,month,dest,baseline=None):
+def certify(host,root,folder,month,dest,baseline=None,registry=None):
     """Verify each capability independently. The consumer never receives control totals or raw rows."""
     package=load(host,root)
     cards=active(package,month)
@@ -287,12 +294,13 @@ def certify(host,root,folder,month,dest,baseline=None):
     states={};internal={}
     for name,c in cards.items():
         # No user question during batch acceptance. The semantic definition itself is the subject.
-        r=evaluate(host,package,folder,{'month':month,'question':'batch'},internal_id=name,baseline=baseline)
+        r=evaluate(host,package,folder,{'month':month,'question':'batch'},internal_id=name,baseline=baseline,registry=registry)
         internal[name]=r
         if r['status']=='OK':
             states[name]={k:r[k] for k in ('value','revision','binding','status','basis','profile','channel')}
             if 'seal' in r:states[name]['seal']=r['seal']
             if 'confirmed' in r:states[name]['confirmed']=r['confirmed']
+            if 'registry' in r:states[name]['registry']=r['registry']
         else:
             states[name]=dict(status=r['status'],code=r['issues'][0]['code'])
     for p,digest in snap.items():
@@ -300,6 +308,11 @@ def certify(host,root,folder,month,dest,baseline=None):
     release=host.sign(dict(format=FORMAT,assurance=package['assurance'],project=package['project'],package=package['revision'],batch=batch,
                            inputs=snap,month=month,results=states,baseline=(baseline or {}).get('revision')))
     def publish(stage):
+        for name,state in states.items():
+            if 'registry' in state:
+                require(field_recheck.registry_current(registry,cards[name],package['project'],batch,month,
+                                                       snap['ledger.db'],state['registry']),
+                        'independent records changed during validation')
         write(stage/'release.json',release)
         write(stage/'review.json',internal)
         require(host.pinned(stage/'release.json')==release,'release readback failed')
@@ -324,7 +337,7 @@ def independent(grant, capability):
     return roots[0].isdisjoint(roots[1])
 
 
-def answer(package,release,grant,request):
+def answer(package,release,grant,request,*,registry=None):
     """Resolve a question against the current trusted release. One response, no whole-project dump."""
     shape(request,'question month readings','question month','request')
     month=period(request['month'])
@@ -351,6 +364,13 @@ def answer(package,release,grant,request):
             return dict(status='HOLD',reason='结案状态尚未复查或已变化，请重新核准本期结果')
     if not field_recheck.current(cards[k],data,grant):
         return dict(status='HOLD',reason='原始凭据当前不可核实或已撤回，请重新取件')
+    protected=grant.get('require_registry',[])
+    require(f.names(protected),'invalid registry policy')
+    if 'registry' in cards[k] or 'registry' in data or k in protected:
+        if 'registry' not in cards[k] or not field_recheck.registry_current(
+                registry,cards[k],release['project'],release['batch'],month,
+                release['inputs']['ledger.db'],data.get('registry')):
+            return dict(status='HOLD',reason='独立档案未核验、已过期或发生变化，请按当前取件单重新验收')
     require(data['basis'] in ('direct','calibrated'),'unknown evidence basis')
     if package['assurance']=='legacy' and data['basis']=='calibrated' and not independent(grant,k):
         return dict(status='HOLD',reason='本期缺少可独立核对的来源，请数据负责人核实上游依赖或提供独立汇总')
@@ -369,11 +389,12 @@ def cli(host,argv):
             item.add_argument('--'+flag,required=True,type=str if flag=='month' else Path)
         if action=='pack':item.add_argument('--prior',type=Path)
         if action in ('certify','run'):item.add_argument('--baseline',type=Path)
+        if action in ('certify','run','ask','dispatch'):item.add_argument('--registry',type=Path)
     a=p.parse_args(argv)
     if a.action=='survey':return field_survey.survey(a.file,a.batch)
     if a.action in ('pack','teach'):return pack(host,a.file,a.dest,a.prior,a.action=='teach')
     baseline=host.pinned(a.baseline/'release.json') if getattr(a,'baseline',None) else None
-    if a.action=='certify':return certify(host,a.app,a.batch,a.month,a.dest,baseline)
+    if a.action=='certify':return certify(host,a.app,a.batch,a.month,a.dest,baseline,a.registry)
     package=load(host,a.app)
     if a.action=='portal':
         return field_portal.projection(package,active(package,a.month),a.month,read(a.file))
@@ -381,7 +402,8 @@ def cli(host,argv):
         rc=read(a.batch/'receipt.json')
         require(rc['project']==package['project'] and rc['snapshot']==file_hash(a.batch/'ledger.db'),'wrong snapshot')
         return [ticket for card in active(package,a.month).values() if card['binding']==rc['approved'].get(card['id'])
-                for ticket in field_recheck.orders(rc['project'],rc['batch'],a.month,rc['snapshot'],card)]
+                for collect in (field_recheck.orders,field_recheck.registry_orders)
+                for ticket in collect(rc['project'],rc['batch'],a.month,rc['snapshot'],card)]
     if a.action=='inspect':
         return dict(project=package['project'],assurance=package['assurance'],revision=package['revision'],impact=package['impact'],
                     examples=review_examples(package),decisions=field_memory.replay(package),bindings={r['id']+'@'+r['revision']:r['binding'] for r in package['cards']})
@@ -392,13 +414,15 @@ def cli(host,argv):
     if a.action in ('ask','dispatch'):
         release=host.pinned(a.release/'release.json')
         grant=read(a.grant)
+        def respond(*args):
+            return answer(*args,registry=a.registry)
         out=[]
         for q in items:
             try:
                 if a.action=='dispatch':
-                    out.append(field_portal.dispatch(package,release,grant,q,active,answer))
-                else:out.append(answer(package,release,grant,q))
+                    out.append(field_portal.dispatch(package,release,grant,q,active,respond))
+                else:out.append(respond(package,release,grant,q))
             except (KeyError,TypeError,ValueError,IndexError):
                 out.append(dict(status='HOLD',reason='核对当期交付、请求范围和当前授权'))
-    else:out=[evaluate(host,package,a.batch,q,baseline=baseline) for q in items]
+    else:out=[evaluate(host,package,a.batch,q,baseline=baseline,registry=a.registry) for q in items]
     return out[0] if single else out

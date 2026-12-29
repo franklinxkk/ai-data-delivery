@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.22.0
+
+- Separate all receipts and closing-time records per business relation. Flag ambiguous readers and isolate conflicts by period and dependency.
+- Reconcile keyed observations from separately held records, including reserves. Recheck evidence, the approved task and current access before releasing results. Legacy deployments require migration.
+- New field deliveries may require an independently maintained registry. Missing or changed evidence prevents reuse of an old result.
+
+### 中文
+
+- 同一张表可以分别支撑全量审计和按期结算。按对象提示未明确的取数范围，按期间和依赖隔离冲突。
+- 从独立持有人取得原始记录，逐笔比对，可用备用凭证。正式接口先返回回执，再复核授权、任务和证据，只有复核通过才返回业务结果。
+- 旧 field 项目可接入外部档案登记，撤回或换件后阻止旧结果继续展示。旧交付需要重新建模、发布和接入。
+
 ## 0.21.3
 
 - Preserve approved aliases across handoffs and retired names. Review a monthly reassignment against the old and new fields, a new citation and the exact approved release.

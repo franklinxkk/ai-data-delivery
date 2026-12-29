@@ -1,6 +1,9 @@
 """Trusted-host pull orders and replay-safe reads. The runtime never contacts a user-selected URL."""
 from copy import deepcopy
 from datetime import date
+import json
+import math
+import time
 import field_evidence
 import field_trust
 import flow
@@ -8,6 +11,22 @@ from flow import require, text, shape, ledger_hash
 
 
 def validate(card, mode):
+    if 'registry' in card:
+        cfg=card['registry']
+        shape(cfg,'origins','origins','registry')
+        holders=cfg['origins']
+        require(mode=='trace' and type(holders) is list and 1<=len(holders)<=8,
+                'registry requires trace and 1 to 8 custodians')
+        ids=[field_trust._id(h) for h in holders]
+        existing=[card.get('closure',{}).get('office'),card.get('witness',{}).get('origin')]
+        pull=card.get('recheck',{})
+        if isinstance(pull,dict) and isinstance(pull.get('origins',[]),list):
+            existing.extend(pull.get('origins',[])+[pull.get('anchor')])
+        require(all(ids) and len(set(ids))==len(ids) and not set(ids).intersection(map(field_trust._id,existing)),
+                'use distinct independent registry custodians')
+        for t,r in card['assets'].items():
+            require(bool(r.get('compare')) and set(r.get('required',[])+r.get('clocks',[]))<=
+                    set(r['key']+r['compare']),t+': include all required fields and clocks in registry comparison')
     if 'calendar' in card:
         schedule=card['calendar']
         require(isinstance(schedule,dict) and schedule,'empty calendar')
@@ -55,6 +74,117 @@ def orders(project, batch, month, snapshot, card):
                  binding=card['binding'],revision=card['revision'],origin=origin,
                  fields={t:r['key']+r['compare'] for t,r in card['assets'].items()})
             for origin in holders]
+
+
+def registry_orders(project,batch,month,snapshot,card):
+    """No customer-selected paths. An authorized host acquires the originals independently."""
+    return [dict(kind='registry',project=project,batch=batch,month=month,snapshot=snapshot,
+                 capability=card['id'],binding=card['binding'],revision=card['revision'],origin=holder,
+                 fields={t:r['key']+r['compare'] for t,r in card['assets'].items()})
+            for holder in card.get('registry',{}).get('origins',[])]
+
+
+def _registry_read(directory,name,limit,digest=None,*,decode=True):
+    """Read only a fixed index or a digest-addressed record, never an arbitrary source path."""
+    path=directory/name
+    require(path.resolve()==path and path.is_file(),'档案缺失或位置异常')
+    with path.open('rb') as f:
+        data=f.read(limit+1)
+    require(len(data)<=limit and (digest is None or flow.digest(data)==digest),'登记指纹或材料大小不符')
+    if decode:
+        return json.loads(data.decode('utf-8-sig'),object_pairs_hook=flow.unique)
+
+
+def _registry_records(directory,tickets,folder=None,inspect_record=None):
+    require(directory is not None,'未连接独立档案')
+    directory=directory.resolve()
+    if folder is not None:
+        require(not directory.is_relative_to(folder.resolve()),'独立档案须在批次目录之外')
+    index=_registry_read(directory,'index.json',2*1024*1024)
+    require(isinstance(index,dict),'登记簿格式不符')
+    entries=index.get(tickets[0]['capability'])
+    require(isinstance(entries,dict) and entries.keys()<={t['origin'] for t in tickets},'持有人范围不符')
+    capability=tickets[0]['capability']
+    seal=ledger_hash(entries)
+    expiries=[]
+    refs=set()
+    for ticket in tickets:
+        origin=ticket['origin']
+        if origin not in entries:continue
+        entry=entries[origin]
+        if entry in ({'status':'unavailable'},{'status':'timeout'}):continue
+        keys='status ticket ref expires digest'
+        shape(entry,keys,keys,'registry')
+        receipt=field_trust._key(entry['ref'])
+        expiry=entry['expires']
+        require(entry['ticket']==ticket and entry['status']=='issued' and receipt and receipt not in refs
+                and type(expiry) in (int,float) and math.isfinite(expiry) and time.time()<expiry,
+                '取证回执冲突、撤回、过期或不在本次取件范围')
+        refs.add(receipt)
+        digest=entry['digest']
+        require(type(digest) is str and field_trust._DIGEST.fullmatch(digest),'缺少可定位的受控档案')
+        # Certify one original at a time. A later handoff re-reads the same bytes without
+        # deserialising all of the already-verified private detail into the answer service.
+        rec=_registry_read(directory,digest+'.json',32*1024*1024,digest,decode=inspect_record is not None)
+        if inspect_record is not None:
+            shape(rec,'document trace','document trace','registry document')
+            inspect_record(origin,rec)
+            del rec
+        expiries.append(expiry)
+    require(expiries,'没有当前可用的独立档案')
+    current=_registry_read(directory,'index.json',2*1024*1024)
+    require(isinstance(current,dict) and ledger_hash(current.get(capability))==seal
+            and time.time()<min(expiries),'回读期间档案发生变化或过期')
+    return seal
+
+
+def registry_current(directory,card,project,batch,month,snapshot,seal):
+    """A fresh store read is mandatory even for language-only updates and replacement operators."""
+    try:
+        tickets=registry_orders(project,batch,month,snapshot,card)
+        return seal==_registry_records(directory,tickets)
+    except (OSError,KeyError,TypeError,ValueError,IndexError,OverflowError,RecursionError,RuntimeError):
+        return False
+
+
+def registry_check(directory,folder,project,batch,month,snapshot,card,db,report,attempts):
+    """Compare a host-only source to every used channel and the actual snapshot, by business key."""
+    def fault(code,why):
+        return dict(code=code,reason=why,next='由独立保管方核对该月取件单、原始记录及有效期后重验')
+    key=card['id']
+    try:
+        tickets=registry_orders(project,batch,month,snapshot,card)
+        traces=flow.read(folder/'trace.json')[key]
+        approved=[]
+        for attempt in attempts:
+            if not attempt.get('verified'):continue
+            if attempt['channel'] in ('pull','anchor'):
+                approved.append(flow.read(folder/'originals.json')[key][attempt['origin']]['trace'])
+            else:
+                approved.append(traces[attempt['channel']])
+        require(approved,'缺少已核对的来源')
+        failures=[]
+        def check(origin,record):
+            proof,trace=record['document'],record['trace']
+            issues=field_trust.verify(trace,project,batch,month,key,card['binding'],snapshot,ledger_hash(proof))
+            if not issues:issues=field_trust.outside(trace,approved,origin)
+            if not issues and (not isinstance(proof,dict) or proof.get('source')!=origin):
+                issues=[fault('registry_holder','登记材料的实际保管方不符')]
+            if not issues:
+                issues=field_evidence.compare(db,report,proof,card['assets'],project,batch,month,key,
+                                              card['revision'],calibrated=True)
+            attempts.append(dict(channel='registry',origin=origin,verified=not issues,issues=issues))
+            if issues:
+                failures.extend(dict(i,channel='registry',owner=origin) for i in issues)
+            else:
+                approved.append(trace)
+        seal=_registry_records(directory,tickets,folder,check)
+        if failures:return None,failures
+        if not registry_current(directory,card,project,batch,month,snapshot,seal):
+            return None,[fault('registry_changed','核对期间登记或材料已变化')]
+        return seal,[]
+    except (OSError,KeyError,TypeError,ValueError,IndexError,OverflowError,RecursionError,RuntimeError):
+        return None,[fault('registry_unavailable','独立原始记录缺失、过期或与取件单不符')]
 
 
 def inspect(folder, project, batch, month, snapshot, card, db, report, attempts):
