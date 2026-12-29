@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0
+
+- Bind role tasks, held work and scoped consumer checks to commissioned decisions. Track affected roles and source reviews after correction.
+- Support stable, group-only subject keys without listing identifiers in a public value dictionary. Restrict individual lookup to an authorized private host.
+- Reconcile sealed parent counts and optional totals per key. Recheck when commissioning, correcting and reopening. Control records do not establish independent origin.
+- Existing decisions and query runtime files remain compatible. Host integrations must use the role adapter to apply these additional limits.
+
 ## 0.25.0
 
 - Inventory authorized snapshots, column meanings, relationships, missing values and semantic article sets without putting raw rows into the survey.

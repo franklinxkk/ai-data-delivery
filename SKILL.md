@@ -4,7 +4,7 @@ description: Build a business ontology from schemas, interviews and policies. Us
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.25.0
+  version: 0.26.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -17,7 +17,7 @@ metadata:
 
 # AI Data Delivery
 
-**First visit, correction or handoff**　Use [onsite commissioning](references/onsite.md) with scripts/onsite.py. Survey the available assets. Identify one record that separates competing interpretations. Draft a dated decision and explicit holds, correct a parameter with an independent test, then reopen on a fresh snapshot using the customer-held fingerprint. Check actual API delivery separately. Keep mapping and JSON work with the agent.
+**Deliver from field interviews**　Derive [role tasks](references/onsite-roles.md) from actual work. Check [existing control records](references/onsite-integrity.md) by business key. Commission with [onsite](references/onsite.md) using --tasks and applicable --checks. Verify each promised total, grouping and authorized individual lookup through its final consumer. Hold unsupported evidence. After corrections retest affected roles on historical and fresh data.
 
 For conversational requests, enable [independent intent review](references/intent.md). Give a second reader the original question and authorized catalog only. Never derive that reading from a query plan.
 

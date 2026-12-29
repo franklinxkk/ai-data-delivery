@@ -12,6 +12,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {"SKILL.md", "SKILL.zh-CN.md", "README.md", "README.zh-CN.md", "SECURITY.zh-CN.md", "CHANGELOG.md", "LICENSE", "SECURITY.md", "requirements.txt", "requirements-connectors.txt"}
 RUNTIME = FILES | {
+    "scripts/onsite_roles.py","scripts/onsite_integrity.py",
+    "references/onsite-roles.md","references/onsite-integrity.md",
     "scripts/onsite.py","scripts/onsite_assets.py","references/onsite.md",
     "scripts/ontology.py","scripts/ontology_api.py","scripts/ontology_origins.py","scripts/ontology_intent.py",
     "references/intent.md","examples/ontology/intent.py",

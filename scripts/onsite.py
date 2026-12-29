@@ -8,11 +8,11 @@ import sys
 import tempfile
 
 if __package__:
-    from . import ontology as o, ontology_api as api
+    from . import ontology as o, ontology_api as api, onsite_integrity as integrity, onsite_roles as roles
     from .onsite_assets import collect
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import ontology as o, ontology_api as api
+    import ontology as o, ontology_api as api, onsite_integrity as integrity, onsite_roles as roles
     from onsite_assets import collect
 
 FORMAT = 'ai-data-delivery/onsite/1'
@@ -45,8 +45,9 @@ def _clean(assets):
     return a
 
 
-def _contract(a, form):
+def _contract(a, form, checks=()):
     used = {x for n in form['nodes'] for x in n['depends']}
+    used.update(c[k] for c in checks for k in ('parent','child'))
     tables = {d['id']: {k: d[k] for k in ('key','columns','fields','name') if k in d}
               for d in a['objects'] if d['id'] in used}
     sources = {sid for n in form['nodes'] for sid in n['sources']}
@@ -63,7 +64,7 @@ def _contract(a, form):
 
 
 def _check_data(book, assets, changed_source=None):
-    schema, sources = _contract(assets, book['form'])
+    schema, sources = _contract(assets, book['form'], book.get('integrity',()))
     require(book['project']==assets['project'] and schema==book['schema'],
             'schema, project or relationships changed; review field mapping and business keys')
     for key, expected in book['sources'].items():
@@ -85,6 +86,10 @@ def _scope(months, holds):
 
 def _build(book, a):
     f = book['form']
+    if 'integrity' in book:
+        integrity.require_valid(a,book['integrity'])
+    if 'tasks' in book:
+        roles.validate(f,book['tasks'])
     months = _scope(book['months'], book['holds'])
     require(months, 'no supported period; keep the investigation open until evidence is available')
     model = o.publish(f, a, months, book.get('previous'))
@@ -97,12 +102,18 @@ def _build(book, a):
             frame = frames[c['node']]
             for key in (set(c['filters']) | set(c['groups'])) - {'period'}:
                 ix = frame['columns'].index(key)
+                # An explicitly open, group-only grain key is not a closed category.
+                if (key in c['groups'] and key not in c['filters'] and
+                        key in o.items(f['nodes'])[c['node']]['grain'] and not dims[key]['values']):
+                    require(all(type(r[ix]) is int or type(r[ix]) is str and r[ix].strip()
+                                for r in frame['rows']), 'invalid grouping key '+key)
+                    continue
                 require(all(r[ix] in dims[key]['values'] for r in frame['rows']),
                         f"{m} {c['node']}.{key} has missing or unregistered values; verify the dictionary")
     return model
 
 
-def propose(assets, form, months, holds=None):
+def propose(assets, form, months, holds=None, *, tasks=None, checks=None):
     """Return a private draft, never an approval. The caller supplies reviewed SELECT mappings."""
     a = _clean(assets)
     months = _periods(months)
@@ -113,9 +124,15 @@ def propose(assets, form, months, holds=None):
     require('intent' in spec and 'trials' in spec, 'supply a dimension dictionary and distinct business examples')
     spec.setdefault('calendar','explicit')
     o.plan(f, a)
-    schema, sources = _contract(a, f)
+    if checks is not None:
+        integrity.require_valid(a,checks)
+    schema, sources = _contract(a, f, checks or ())
     book = dict(format=FORMAT, project=a['project'], months=months, holds=copy.deepcopy(holds if holds is not None else []),
                 schema=schema, sources=sources, form=f, changes=[])
+    if tasks is not None:
+        book['tasks']=copy.deepcopy(tasks)
+    if checks is not None:
+        book['integrity']=copy.deepcopy(checks)
     model = _build(book, a)
     book['baseline'] = model['results']
     return book
@@ -235,7 +252,7 @@ def correct(book, pin, new_assets, patch):
     if trial not in spec['trials']:
         spec['trials'].append(copy.deepcopy(trial))
     next_book['previous'] = pin
-    next_book['schema'], next_book['sources'] = _contract(a,f)
+    next_book['schema'], next_book['sources'] = _contract(a,f,book.get('integrity',()))
     model = _build(next_book, a)
     before = _values(old, a, prior_trial)
     after = _values(f, a, trial)
@@ -255,6 +272,12 @@ def correct(book, pin, new_assets, patch):
         previousCells=cell_history,
         sourceChanged=changed_source, reviewSourceUse={m:sorted(k for k,v in o.lineage(f,m).items()
             if src in v['sources']) for m in open_months}))
+    if 'tasks' in book:
+        changed=next_book['changes'][-1]
+        changed['retest']=[r['id'] for r in book['tasks'] if r.get('concept') in touched]
+        changed['reattest']=[r['id'] for r in book['tasks'] if 'concept' in r and
+            any(o.items(spec['concepts'])[r['concept']]['node'] in names
+                for names in changed['reviewSourceUse'].values())]
     next_book['baseline'] = model['results']
     return next_book
 
@@ -298,7 +321,8 @@ def review(book, model):
                 status='hold' if missing else 'computed',sources=paths[node]['sources'],
                 rules={k:r['value'] for k,r in paths[node]['parameters'].items()},
                 changed=book['baseline'][month].get(node)!=model['results'][month].get(node)))
-    return dict(project=book['project'],decision=fingerprint(book),revision=model['revision'],
+    extra={k:book[k] for k in ('tasks','integrity') if k in book}
+    return dict(project=book['project'],decision=fingerprint(book),revision=model['revision'],**extra,
                 scope=periods,holds=book['holds'],changes=book['changes'],
                 consumer_verified=False,authorization_granted=False)
 
@@ -316,7 +340,22 @@ def summary(report):
     if not report['holds']:
         lines.append('未登记整月缺口。逐项检查下表的停算项。')
     for h in report['holds']:
-        lines.append('- '+_text(' / '.join(h['months'])+'　'+h['issue']+'。'+h['owner']+'负责，'+h['next']))
+        lines.append('- '+_text(' / '.join(h['months'])+'　'+h['issue'].rstrip('。')+'。'+h['owner']+'负责，'+h['next']))
+    if report.get('tasks'):
+        lines.extend(['','## 按角色交接',''])
+        for t in report['tasks']:
+            state=('暂停，'+t['hold']+'。由'+t['owner']+'负责，'+t['next']) if 'hold' in t else (
+                '待授权验收，'+t['concept']+'　'+('仅限已授权的单个主体' if 'lookup' in t else
+                '按'+ '、'.join(t['group'])+'分组' if t['group'] else '合计')+
+                ('，按'+'、'.join(t['filters'])+'筛选' if t['filters'] else ''))
+            lines.append('- '+_text(t['id']+'　'+t['role']+'　'+t['need']+'　'+state))
+    if report.get('integrity'):
+        lines.extend(['','## 本快照内的完整性核对',''])
+        for c in report['integrity']:
+            lines.append('- '+_text(c['parent']+'.'+c['count']+' 逐键核对 '+c['child']+'.'+c['foreign_key']+
+                ('，另核金额或数量合计' if 'sum' in c else '')+'。同源核对不能证明原件独立。'))
+    else:
+        lines.extend(['','尚未登记逐键完整性对账。请检查是否漏导及能否取得独立原件。'])
     lines.extend(['','## 各月能交付什么','','|月份|口径|本地结果|依赖的参数与依据|',
                   '|---|---|---|---|'])
     for row in report['scope']:
@@ -325,6 +364,9 @@ def summary(report):
         basis = '，'.join([k+'='+str(v) for k,v in row['rules'].items()]+row['sources'])
         lines.append('|'+ '|'.join(map(_text,[row['month'],row['title'],state,basis]))+'|')
     for change in report['changes']:
+        if 'retest' in change:
+            lines.append('需重测任务　'+_text('、'.join(change['retest']) or '未映射')+
+                         '　需重核依据　'+_text('、'.join(change['reattest']) or '未映射'))
         lines.extend(['','## '+_text(change['reason']),
             _text('、'.join(change['months'])+'　'+change['parameter']+' 改为 '+str(change['value'])+
                   '，依据 '+change['source']+'。受影响的计算为 '+'、'.join(change['nodes'])+'。'),
@@ -360,7 +402,7 @@ def main(argv=None):
     ap.add_argument('operation',choices=['survey','draft','correct','reopen'])
     ap.add_argument('assets')
     ap.add_argument('output',type=Path)
-    for key in ('articles','form','holds','book','pin','patch'):
+    for key in ('articles','form','holds','book','pin','patch','tasks','checks'):
         ap.add_argument('--'+key)
     ap.add_argument('--months',nargs='+')
     args = ap.parse_args(argv)
@@ -368,16 +410,28 @@ def main(argv=None):
     needed = dict(survey=set(),draft={'form','months'},correct={'book','pin','patch'},
                   reopen={'book','pin'})[action]
     given = {k for k,v in vars(args).items() if v is not None}-{'operation','assets','output','articles'}
-    require(needed<=given<=needed|({'holds'} if action=='draft' else set()),
+    require(needed<=given<=needed|({'holds','tasks','checks'} if action=='draft' else
+                                   {'checks'} if action=='survey' else set()),
             'check required inputs and remove unrelated options for '+action)
     target = args.output
     require(target.parent.is_dir() and not target.exists() and not target.is_symlink(),
             'choose a new directory inside an existing authorized parent')
+    for key in ('tasks','checks','holds'):
+        require(getattr(args,key) is None or getattr(args,key).strip(), 'provide a file for --'+key)
     a, inventory = collect(read(args.assets), read(args.articles) if args.articles else None)
+    checks=read(args.checks) if args.checks else None
+    if not inventory['blockers']:
+        inventory['candidate_relations']=integrity.candidates(a)
+        if args.checks:
+            inventory['integrity']=integrity.validate(a,checks)
     if action!='survey':
         require(not inventory['blockers'], 'resolve intake blockers '+str(inventory['blockers'][:3]))
         if action=='draft':
-            book = propose(a, read(args.form), args.months, read(args.holds) if args.holds else None)
+            tasks=read(args.tasks) if args.tasks else None
+            holds=read(args.holds) if args.holds else None
+            for key,value in [('tasks',tasks),('checks',checks),('holds',holds)]:
+                require(not getattr(args,key) or type(value) is list,'--'+key+' expects a JSON array')
+            book = propose(a, read(args.form), args.months, holds,tasks=tasks,checks=checks)
         else:
             book = read(args.book)
             _pin(book,args.pin)
@@ -399,7 +453,10 @@ def main(argv=None):
             (work/'交接.md').write_text(summary(report), encoding='utf-8')
         work.rename(target)
     if action=='survey':
-        print(json.dumps(dict(blockers=len(inventory['blockers']),gaps=len(inventory['gaps']))))
+        state=dict(blockers=len(inventory['blockers']),gaps=len(inventory['gaps']))
+        if args.checks:
+            state['integrity_ok']=inventory.get('integrity',{}).get('ok',False)
+        print(json.dumps(state))
     else:
         print(json.dumps(dict(stage=action,decision=fingerprint(book),months=model['months'],
                               grant=False,consumer_verified=False)))

@@ -1,8 +1,8 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.25.0
+# AI Data Delivery · 0.26.0
 
-**项目经理首次进场、业务纠正或换人重开**　先看[现场交付](references/onsite.md)，运行 scripts/onsite.py survey 核对客户资产。用可区分两种解释的一笔业务检查口径。draft 留下可独立保管的决定和暂停范围，correct 仅改受影响的参数和验例，reopen 用客户登记的指纹在新数据上复算。只有宿主核对授权、原件和最终答复后才能确认接手范围。由 AI 维护映射和表单。
+**从现场原话交付本体**　用[角色任务](references/onsite-roles.md)反推业务对象、关联和计算。让新 Agent 实际跑通已承诺的合计、分组及获准的单对象查询。用[现有封单逐键对账](references/onsite-integrity.md)，缺独立原件保留待补项。AI 在[现场建档](references/onsite.md)时按应用范围带上 --tasks 和 --checks。更正后复测受影响角色、历史和换数结果。
 
 口语提问先由模型独立理解。要核对原话中的筛选、分组与结果粒度，请启用[独立语义复核](references/intent.md)，让另一位复核者只读原问和授权目录。不要从查询计划反推复核意见。
 
