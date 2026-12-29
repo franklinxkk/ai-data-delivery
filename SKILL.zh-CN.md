@@ -4,7 +4,7 @@ description: 根据表结构、业务口述和制度建立可计算的企业本�
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.26.0
+  version: 0.27.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -17,7 +17,7 @@ metadata:
 
 # AI Data Delivery
 
-**从现场原话交付本体**　用[角色任务](references/onsite-roles.md)反推业务对象、关联和计算。让新 Agent 实际跑通已承诺的合计、分组及获准的单对象查询。用[现有封单逐键对账](references/onsite-integrity.md)，缺独立原件保留待补项。AI 在[现场建档](references/onsite.md)时按应用范围带上 --tasks 和 --checks。更正后复测受影响角色、历史和换数结果。
+**把真实工作交给下一位 Agent**　现场建模先查[按业务事实交付](references/onsite-work.md)。用原件区分实际发生、取消和未决，按角色原话反查易混口径。单查、分组和合计分别验收到最终答复。宿主保存当前决定和授权。按 --tasks、--checks 和 --work 建档，换数据重新取证，保留更正依据。
 
 口语提问先由模型独立理解。要核对原话中的筛选、分组与结果粒度，请启用[独立语义复核](references/intent.md)，让另一位复核者只读原问和授权目录。不要从查询计划反推复核意见。
 

@@ -62,6 +62,11 @@ def _resolve(book, rule, request):
 
 def serve(book, pin, assets, provider, send, request):
     """Host only. provider() reads the live, independently approved task. send is private."""
+    require('work' not in book,'use onsite_work.serve for commissioned work')
+    return _execute(book,pin,assets,provider,send,request)
+
+
+def _execute(book, pin, assets, provider, send, request):
     if __package__:
         from . import onsite
     else:

@@ -1,8 +1,8 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.26.0
+# AI Data Delivery · 0.27.0
 
-**Deliver from field interviews**　Derive [role tasks](references/onsite-roles.md) from actual work. Check [existing control records](references/onsite-integrity.md) by business key. Commission with [onsite](references/onsite.md) using --tasks and applicable --checks. Verify each promised total, grouping and authorized individual lookup through its final consumer. Hold unsupported evidence. After corrections retest affected roles on historical and fresh data.
+**Handoff from raw field records**　Start with [commissioned work](references/onsite-work.md) for onsite modeling. Separate event eligibility from evidence of cancellation. Test contrasting meanings and distinguish visible results from private lookup. Commission with --tasks, applicable --checks and --work. Confirm the actual final answer again after correction and handoff.
 
 For conversational requests, enable [independent intent review](references/intent.md). Give a second reader the original question and authorized catalog only. Never derive that reading from a query plan.
 

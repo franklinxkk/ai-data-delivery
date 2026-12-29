@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0
+
+- Commission event registers with separate treatment of realized and excluded states. Recheck dated evidence against a current host registration.
+- Bind the authorized visible goal, independent reading and original utterance to the restricted host execution. Support closed-dimension enumerations and individual lookups without disclosing other keys.
+- Add contrasting business language and paired consumer checks. Keep earlier decisions on their existing path. The query runtime is unchanged.
+
 ## 0.26.0
 
 - Bind role tasks, held work and scoped consumer checks to commissioned decisions. Track affected roles and source reviews after correction.

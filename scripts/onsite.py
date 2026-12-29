@@ -90,6 +90,12 @@ def _build(book, a):
         integrity.require_valid(a,book['integrity'])
     if 'tasks' in book:
         roles.validate(f,book['tasks'])
+    if "work" in book:
+        if __package__:
+            from . import onsite_work
+        else:
+            import onsite_work
+        onsite_work.validate(book,a)
     months = _scope(book['months'], book['holds'])
     require(months, 'no supported period; keep the investigation open until evidence is available')
     model = o.publish(f, a, months, book.get('previous'))
@@ -113,7 +119,7 @@ def _build(book, a):
     return model
 
 
-def propose(assets, form, months, holds=None, *, tasks=None, checks=None):
+def propose(assets, form, months, holds=None, *, tasks=None, checks=None, work=None):
     """Return a private draft, never an approval. The caller supplies reviewed SELECT mappings."""
     a = _clean(assets)
     months = _periods(months)
@@ -129,6 +135,8 @@ def propose(assets, form, months, holds=None, *, tasks=None, checks=None):
     schema, sources = _contract(a, f, checks or ())
     book = dict(format=FORMAT, project=a['project'], months=months, holds=copy.deepcopy(holds if holds is not None else []),
                 schema=schema, sources=sources, form=f, changes=[])
+    if work is not None:
+        book['work']=copy.deepcopy(work)
     if tasks is not None:
         book['tasks']=copy.deepcopy(tasks)
     if checks is not None:
@@ -321,7 +329,7 @@ def review(book, model):
                 status='hold' if missing else 'computed',sources=paths[node]['sources'],
                 rules={k:r['value'] for k,r in paths[node]['parameters'].items()},
                 changed=book['baseline'][month].get(node)!=model['results'][month].get(node)))
-    extra={k:book[k] for k in ('tasks','integrity') if k in book}
+    extra={k:book[k] for k in ('tasks','integrity','work') if k in book}
     return dict(project=book['project'],decision=fingerprint(book),revision=model['revision'],**extra,
                 scope=periods,holds=book['holds'],changes=book['changes'],
                 consumer_verified=False,authorization_granted=False)
@@ -349,6 +357,14 @@ def summary(report):
                 '按'+ '、'.join(t['group'])+'分组' if t['group'] else '合计')+
                 ('，按'+'、'.join(t['filters'])+'筛选' if t['filters'] else ''))
             lines.append('- '+_text(t['id']+'　'+t['role']+'　'+t['need']+'　'+state))
+    if 'work' in report:
+        lines.extend(['','## 业务事实与核对范围'])
+        for fact in report['work']['facts']:
+            lines.append('- '+_text(fact['id']+'　'+fact['owner']+'核全册身份与状态。仅按'+
+                '、'.join(fact['include'])+'的'+fact['time']+'归期。另核'+
+                '、'.join(fact['outside'])+'，不推断发生时间。'))
+        for concept,terms in report['work']['cues'].items():
+            lines.append('- '+_text(concept+'　与相近口径核对　'+'、'.join(terms)))
     if report.get('integrity'):
         lines.extend(['','## 本快照内的完整性核对',''])
         for c in report['integrity']:
@@ -402,7 +418,7 @@ def main(argv=None):
     ap.add_argument('operation',choices=['survey','draft','correct','reopen'])
     ap.add_argument('assets')
     ap.add_argument('output',type=Path)
-    for key in ('articles','form','holds','book','pin','patch','tasks','checks'):
+    for key in ('articles','form','holds','book','pin','patch','tasks','checks','work'):
         ap.add_argument('--'+key)
     ap.add_argument('--months',nargs='+')
     args = ap.parse_args(argv)
@@ -410,13 +426,13 @@ def main(argv=None):
     needed = dict(survey=set(),draft={'form','months'},correct={'book','pin','patch'},
                   reopen={'book','pin'})[action]
     given = {k for k,v in vars(args).items() if v is not None}-{'operation','assets','output','articles'}
-    require(needed<=given<=needed|({'holds','tasks','checks'} if action=='draft' else
+    require(needed<=given<=needed|({'holds','tasks','checks','work'} if action=='draft' else
                                    {'checks'} if action=='survey' else set()),
             'check required inputs and remove unrelated options for '+action)
     target = args.output
     require(target.parent.is_dir() and not target.exists() and not target.is_symlink(),
             'choose a new directory inside an existing authorized parent')
-    for key in ('tasks','checks','holds'):
+    for key in ('tasks','checks','holds','work'):
         require(getattr(args,key) is None or getattr(args,key).strip(), 'provide a file for --'+key)
     a, inventory = collect(read(args.assets), read(args.articles) if args.articles else None)
     checks=read(args.checks) if args.checks else None
@@ -431,7 +447,7 @@ def main(argv=None):
             holds=read(args.holds) if args.holds else None
             for key,value in [('tasks',tasks),('checks',checks),('holds',holds)]:
                 require(not getattr(args,key) or type(value) is list,'--'+key+' expects a JSON array')
-            book = propose(a, read(args.form), args.months, holds,tasks=tasks,checks=checks)
+            book = propose(a, read(args.form), args.months, holds,tasks=tasks,checks=checks,work=read(args.work) if args.work else None)
         else:
             book = read(args.book)
             _pin(book,args.pin)

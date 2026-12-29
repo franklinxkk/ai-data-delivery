@@ -4,6 +4,8 @@
 
 首次交付时，先从[角色任务与真实消费](onsite-roles.md)确认需要交出的能力。客户有相应的封单、清点数或原始控制记录时，加上[逐键完整性检查](onsite-integrity.md)。draft 附上 --tasks tasks.json 和适用的 --checks checks.json。仅用原生发布或直接开放内部运行件会绕过角色验收。
 
+新建交接项目使用[业务事实与角色验收](onsite-work.md)，draft 增加 --work work.json。旧决定不自动迁移。
+
 ## 接到第一批资料
 
 从[工作台采集](capture.md)或客户的底座导出开始。复用[现有关系模型](relations.md)的 assets、form 和[口径对照](assurance.md)。执行 `python -B scripts/onsite.py survey assets.json 01调查`。可追加 `--articles articles.json` 合入[语义 ZIP](agent-reader.md) 的 articles 输出，保留整组文档、引文绑定和版本。对象可带 fields 列名说明，行可按 columns 排列或使用同字段字典。缺列与显式空值、零分开处理。每次使用已有父目录下的新输出目录。
