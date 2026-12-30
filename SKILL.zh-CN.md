@@ -4,7 +4,7 @@ description: 根据表结构、业务口述和制度建立可计算的企业本�
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.29.0
+  version: 0.30.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -17,7 +17,9 @@ metadata:
 
 # AI Data Delivery
 
-**在交付前区分相近业务量。** 新项目走[建模与验收](references/onsite-acceptance.md)。先核对原件，把单事实对照与独立词义验收留在交付档案。线上由模型独立理解原问、核对授权目录，服务校验对象、范围与证据。存量档案保留原路径。
+**新项目先记录业务用途。** 用[词义继承与目的核验](references/onsite-meaning.md)交付相近业务量。按客户原件记录用途与反例，跨人换批从客户登记处继承词义，核对实际用户原问及授权上下文。存量路径继续可用。
+
+**在交付前区分相近业务量。** 基础模式走[建模与验收](references/onsite-acceptance.md)。先核对原件，把单事实对照与独立词义验收留在交付档案。线上由模型独立理解原问、核对授权目录，服务校验对象、范围与证据。存量档案保留原路径。
 
 **把真实工作交给下一位 Agent**　现场建模先查[按业务事实交付](references/onsite-work.md)。用原件区分实际发生、取消和未决，按角色原话反查易混口径。单查、分组和合计分别验收到最终答复。宿主保存当前决定和授权。按 --tasks、--checks 和 --work 建档，换数据重新取证，保留更正依据。
 

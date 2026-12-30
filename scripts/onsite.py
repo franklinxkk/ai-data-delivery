@@ -374,6 +374,10 @@ def summary(report):
             lines.append('- '+_text(t['id']+'　'+t['role']+'　'+t['need']+'　'+state))
     if 'work' in report:
         lines.extend(['','## 业务事实与核对范围'])
+        if report['work'].get('mode')=='continuity':
+            lines.append('由客户独立保管用语记录和当前登记指纹。按月份核对继承、撤销和改绑，换批重取凭证。')
+            for use in report['work']['uses']:
+                lines.append('- '+_text(use['concept']+'　适用例　'+use['example']+'　反例　'+use['contrast']))
         if report['work'].get('mode')=='acceptance':
             lines.append('交接前核对独立词义验收与当前数据登记。在线复核只读原问和授权目录。')
         for fact in report['work']['facts']:

@@ -7,9 +7,9 @@ import unicodedata
 from copy import deepcopy
 
 if __package__:
-    from . import ontology as o, ontology_api as api, ontology_intent as intent, onsite_roles as roles, onsite_purpose as purpose, onsite_acceptance as acceptance
+    from . import ontology as o, ontology_api as api, ontology_intent as intent, onsite_roles as roles, onsite_purpose as purpose, onsite_acceptance as acceptance, onsite_meaning as meaning
 else:
-    import ontology as o, ontology_api as api, ontology_intent as intent, onsite_roles as roles, onsite_purpose as purpose, onsite_acceptance as acceptance
+    import ontology as o, ontology_api as api, ontology_intent as intent, onsite_roles as roles, onsite_purpose as purpose, onsite_acceptance as acceptance, onsite_meaning as meaning
 
 require = o.require
 
@@ -28,9 +28,12 @@ def validate(book, assets):
     concepts = o.items(spec['concepts'])
     tasks = book.get('tasks')
     require(tasks and type(w) is dict and (set(w) in ({'cues','facts'}, {'cues','facts','probes'}) or
-            set(w)=={'cues','facts','probes','mode'} and acceptance.enabled(book)) and
+            set(w)=={'cues','facts','probes','mode'} and w['mode']==acceptance.MODE or
+            set(w)=={'cues','facts','probes','mode','uses'} and meaning.enabled(book)) and
             type(w['cues']) is dict and set(w['cues'])==set(concepts),
             'record role tasks and distinguishing language for each concept')
+    if meaning.enabled(book):
+        meaning.validate(book)
     words = {}
     for name, terms in w['cues'].items():
         for term in _labels(terms):

@@ -7,16 +7,16 @@ import re
 import time
 
 if __package__:
-    from . import ontology as o, ontology_intent as intent, onsite_purpose as purpose
+    from . import ontology as o, ontology_intent as intent, onsite_purpose as purpose, onsite_meaning as meaning
 else:
-    import ontology as o, ontology_intent as intent, onsite_purpose as purpose
+    import ontology as o, ontology_intent as intent, onsite_purpose as purpose, onsite_meaning as meaning
 
 require = o.require
 MODE = 'acceptance'
 
 
 def enabled(book):
-    return book.get('work', {}).get('mode') == MODE
+    return book.get('work', {}).get('mode') in (MODE,meaning.MODE)
 
 
 def worksheet(book):
@@ -47,6 +47,7 @@ def admit(book, pin, assets, record):
         from . import onsite
     else:
         import onsite
+    require(not meaning.enabled(book),'use the current host meaning register')
     basis = reference(book, pin)
     require(type(record) is dict and set(record) == {'basis', 'holder', 'effects'} and
             record['basis'] == basis and type(record['holder']) is str and
@@ -85,7 +86,10 @@ def verify(book, pin, model, rule, proposal, concept):
             'obtain the current independent interpretation from the host')
     require(o.digest(reading['goal'])==o.digest(dict(proposal, concept=concept)),
             'the independent interpretation disagrees with the requested work')
-    return dict(method='review',binding=token,acceptance=accepted['evidence'],review=o.digest(reading))
+    result=dict(method='review',binding=token,acceptance=accepted['evidence'],review=o.digest(reading))
+    if meaning.enabled(book):
+        result['purpose']=meaning.verify(book,pin,rule,proposal['month'],concept)
+    return result
 
 
 # Presentation evidence only. No term-to-metric inference and no free-text rewrites by a planner.

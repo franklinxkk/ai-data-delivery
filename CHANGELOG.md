@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.0
+
+- Carry customer-approved terms and their dated withdrawals or changes across model rebuilds.
+- Check independent examples, their near misses and the original purpose before serving a commissioned task. Keep new wording out of approved history until customer review.
+- Preserve existing decision formats and the frozen query engine.
+
 ## 0.29.0
 
 - Add opt-in field acceptance against independently assessed terminology and one-fact examples. Require current customer-held evidence when activating a deployment.

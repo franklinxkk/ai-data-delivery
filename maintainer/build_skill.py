@@ -12,6 +12,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {"SKILL.md", "SKILL.zh-CN.md", "README.md", "README.zh-CN.md", "SECURITY.zh-CN.md", "CHANGELOG.md", "LICENSE", "SECURITY.md", "requirements.txt", "requirements-connectors.txt"}
 RUNTIME = FILES | {
+    "scripts/onsite_meaning.py","references/onsite-meaning.md",
     "scripts/onsite_acceptance.py","references/onsite-acceptance.md",
     "scripts/onsite_purpose.py","references/onsite-purpose.md",
     "scripts/onsite_work.py","references/onsite-work.md",
