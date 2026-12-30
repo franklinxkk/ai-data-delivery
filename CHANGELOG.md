@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.0
+
+- Scope customer terminology and approved uses to the current goal. Keep the original question and recheck the independent reading before delivery.
+- Preserve dated customer vocabulary across handoffs. Recognize independently identified full-domain group listings while keeping the original filter checks.
+- Keep existing delivery modes and query engine unchanged.
+
 ## 0.30.0
 
 - Carry customer-approved terms and their dated withdrawals or changes across model rebuilds.

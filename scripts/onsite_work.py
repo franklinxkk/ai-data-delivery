@@ -123,7 +123,7 @@ def _contrast(spec, cues, raw, concept):
     return bool(hits)
 
 
-def _enumeration(text, dims, group, where, *, labels=(), reviewed=False):
+def _enumeration(text, dims, group, where, *, labels=(), reviewed=False, lists=()):
     """Only a full, contiguous, positive enumeration of the closed output domain.
     Partial lists, restrictions, additional values and exclusions remain literal.
     """
@@ -161,6 +161,12 @@ def _enumeration(text, dims, group, where, *, labels=(), reviewed=False):
                     if candidate[2] in ('分别','各自'):
                         relocate = j+len(candidate[1])
                     break
+        if (not marker and text[i:j] in lists
+                and re.match(r'(?:,?(?:各|分别|分开|分列)|,?(?:在|这|的|按|从)[^。;!?]{0,40}(?:各|分别|逐|每|分列|分开))',text[j:])
+                and not re.search('另|之外|追加|排除|不含|不计|以外|合在一起|加起来|只给总',text)):
+            # A second reader identified the full literal list as the output grain.
+            # The complete-domain, no-filter and no-exclusion guards still apply.
+            marker=True
         if not marker and reviewed:
             # An independently confirmed, complete enumeration remains scoped to
             # its field. Do not swallow another item or any intervening phrase.
@@ -243,12 +249,18 @@ def serve(book,pin,assets,provider,inputs,proposal):
     cues=book['work']['cues']
     if enhanced:
         cues=purpose.vocabulary(book)
-    direct=_contrast(spec,cues,raw,concept)
+    focused=book['work'].get('mode')==meaning.FOCUS
+    direct=False if focused else _contrast(spec,cues,raw,concept)
     if commissioned:
         validated=acceptance.verify(book,pin,model,rule,proposal,concept)
     elif enhanced:
         validated=purpose.check(book,pin,model,rule,concept,direct)
     text=''.join(unicodedata.normalize('NFKC',raw).split())
+    lists=()
+    source=raw
+    if focused:
+        source=text=validated['purpose']['presentation']
+        lists=validated['purpose']['lists']
     if commissioned:
         require(0<len(raw)<=4096,'split long business requests')
         text=acceptance.presentation(text,rule.get('key'),dims[task['lookup']]['terms'] if 'lookup' in task else [])
@@ -261,12 +273,12 @@ def serve(book,pin,assets,provider,inputs,proposal):
         labels=list(cues[concept]) if enhanced else []
         if enhanced and validated['method']=='change':
             labels.extend(e['span'] for e in rule['observation']['effects'] if e['effect']!='unknown')
-        text=_enumeration(intent.norm(text),dims,task['group'],proposal['where'],labels=labels,reviewed=commissioned)
+        text=_enumeration(intent.norm(text),dims,task['group'],proposal['where'],labels=labels,reviewed=commissioned,lists=lists)
     # A presentation transform may not erase a competing metric, filter, or explicit restriction.
     for c in spec['concepts']:
         for term in c['terms']:
             word=intent.norm(term)
-            require(intent.norm(raw).count(word)==intent.norm(text).count(word),
+            require(intent.norm(source).count(word)==intent.norm(text).count(word),
                     'overlapping metric and presentation terms')
     approved=dict(rule['task'],original=raw,question=text,decision=pin)
     def live():
@@ -316,6 +328,10 @@ def serve(book,pin,assets,provider,inputs,proposal):
     result=roles._execute(book,pin,assets,live,send,q)
     result['original_task']=o.digest(rule['task'])
     if enhanced:
+        if focused:
+            validated=deepcopy(validated)
+            validated['purpose'].pop('presentation')
+            validated['purpose'].pop('lists')
         result['purpose']=dict(validated,concept=concept)
     return result
 

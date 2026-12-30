@@ -1,8 +1,8 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.30.0
+# AI Data Delivery · 0.31.0
 
-**For new deployments record the intended use.** Apply [customer meaning continuity](references/onsite-meaning.md). Carry approved meanings forward, prove the distinction on a customer example, and check the request independently of the plan. Retain existing contracts for older deployments.
+**Use focus for new deployments.** Let a reader separate the current goal from background, quoted alternatives and rejected uses. Apply [customer meaning continuity](references/onsite-meaning.md). Carry approved meanings forward, prove the distinction on a customer example, and check the request independently of the plan. Retain existing contracts for older deployments.
 
 **Settle business distinctions at handoff.** For offline commissioning use [modeling and acceptance](references/onsite-acceptance.md). Recalculate one-fact examples and verify language independently before deployment. At runtime let an independent reader interpret the original question and authorized catalog. Preserve existing contracts on older projects.
 

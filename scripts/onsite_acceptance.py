@@ -16,7 +16,7 @@ MODE = 'acceptance'
 
 
 def enabled(book):
-    return book.get('work', {}).get('mode') in (MODE,meaning.MODE)
+    return book.get('work', {}).get('mode') in (MODE,meaning.MODE,meaning.FOCUS)
 
 
 def worksheet(book):
