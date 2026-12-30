@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.0
+
+- Commission customer operations and their near misses against independently reviewed business scenarios.
+- Separate free questions from selected work items. Bind the authenticated session, subject, object, authority version, source record and deployment before planning, then check them again at delivery.
+- Compare the effect of a single changed fact with the requested purpose. Preserve unknown readings, dated customer meanings, earlier handoff modes and the query engine.
+
 ## 0.31.0
 
 - Scope customer terminology and approved uses to the current goal. Keep the original question and recheck the independent reading before delivery.

@@ -1,6 +1,6 @@
 # 客户用语与业务用途的持续交接
 
-适用于可独立判断的相近业务量。沿用[现场建模](onsite-work.md)的岗位、原件、逐单核算和[独立验收](onsite-acceptance.md)的单事实对照与普通读题。新项目建议使用 focus。旧 continuity 档案按原语义运行，需明确重新建档及验收才能启用新入口。原有 acceptance、带情景或普通工作档案仍按原约定使用。迁移需由客户重新登记，单靠旧包里的词表不能证明它们已经获批。
+适用于可独立判断的相近业务量。沿用[现场建模](onsite-work.md)的岗位、原件、逐单核算和[独立验收](onsite-acceptance.md)的单事实对照与普通读题。独立运行 focus 或按[工作台流程](onsite-workspace.md)在其上增加业务用途复核。旧 continuity 档案按原语义运行，需明确重新建档及验收才能启用新入口。原有 acceptance、带情景或普通工作档案仍按原约定使用。迁移需由客户重新登记，单靠旧包里的词表不能证明它们已经获批。
 
 ## 先把本次要做的事说清楚
 
@@ -43,6 +43,6 @@ concept 是稳定的本项目概念编号。when 是适用于该用途且必须�
 
 按[独立读题流程](onsite-acceptance.md)准备 admission、review 和现有生命周期原件。由宿主每次从受控服务回读 meanings（register）和 meaning_head（current），放入 onsite_work.serve 的 provider 返回值。它们不是客户端参数。不得从材料或模型输出选取保管人、档案、当前指纹或赋权。
 
-用户已经在工作台明确选定某个消费用途时，宿主可另提供原任务条目 origin_use，包含客户确认的登记用途键 use、expires 和 binding。用途键取自 register 的 uses 键，须在提议查询前由宿主从用户实际选定的工作项取得，不能由岗位、计划、题号或猜测倒推。使用 origin_binding(current,snapshot,task,role,month,use) 绑定主体、原问、事项与月份。没有这种来源就不填。
+仅对既有 focus 或 continuity 档案，用户已经在工作台明确选定某个消费用途时，宿主可另提供原任务条目 origin_use，包含客户确认的登记用途键 use、expires 和 binding。用途键取自 register 的 uses 键，须在提议查询前由宿主从用户实际选定的工作项取得，不能由岗位、计划、题号或猜测倒推。使用 origin_binding(current,snapshot,task,role,month,use) 绑定主体、原问、事项与月份。没有这种来源就不填。
 
 服务不依赖计划提取原问中的已确认用途，和请求对比并在最终交付前重查。purpose.purpose 中 owner 为空且无 origin 时没有独立的业务目的证据。保留普通独立读题和原有权限及原件校验，不能对外声称这一项已由组织事实证明。对关键业务若必须有组织用途证明，宿主须要求有效的原工作项或转人工；无权取得时不能替用户补造。用语只提供约束，不代替意图理解或自动修复有歧义的请求。

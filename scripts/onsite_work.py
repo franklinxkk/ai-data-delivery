@@ -29,11 +29,18 @@ def validate(book, assets):
     tasks = book.get('tasks')
     require(tasks and type(w) is dict and (set(w) in ({'cues','facts'}, {'cues','facts','probes'}) or
             set(w)=={'cues','facts','probes','mode'} and w['mode']==acceptance.MODE or
-            set(w)=={'cues','facts','probes','mode','uses'} and meaning.enabled(book)) and
+            set(w)=={'cues','facts','probes','mode','uses'} and w['mode'] in (meaning.MODE,meaning.FOCUS) or
+            set(w)=={'cues','facts','probes','mode','uses','routes'} and w['mode']==meaning.WORKBENCH) and
             type(w['cues']) is dict and set(w['cues'])==set(concepts),
             'record role tasks and distinguishing language for each concept')
     if meaning.enabled(book):
         meaning.validate(book)
+        if w['mode']==meaning.WORKBENCH:
+            if __package__:
+                from . import onsite_workspace
+            else:
+                import onsite_workspace
+            onsite_workspace.validate(book)
     words = {}
     for name, terms in w['cues'].items():
         for term in _labels(terms):
@@ -249,7 +256,7 @@ def serve(book,pin,assets,provider,inputs,proposal):
     cues=book['work']['cues']
     if enhanced:
         cues=purpose.vocabulary(book)
-    focused=book['work'].get('mode')==meaning.FOCUS
+    focused=book['work'].get('mode') in (meaning.FOCUS,meaning.WORKBENCH)
     direct=False if focused else _contrast(spec,cues,raw,concept)
     if commissioned:
         validated=acceptance.verify(book,pin,model,rule,proposal,concept)
