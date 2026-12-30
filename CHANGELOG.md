@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.36.0
+
+- Add verified deployments with a host reader for pre-approval action vouchers, upstream lineage and live withdrawal. Reconcile by project, operation and month. A file supplied by the planner cannot serve as the reader.
+- Keep rejected labels out of positive purpose evidence. Check local exclusion support and retain uncorroborated annotations separately. Preserve dates, filters and other targets.
+- Handle a dated closed grouping and a demonstrative before a registered object name. Existing assignments retain their original evidence requirements. Verified deployments require a new host integration, model fingerprint and commissioning. No query engine changes.
+
 ## 0.35.0
 
 - Check customer examples against filter values and confirmed aliases before commissioning. Report missing, conflicting and out-of-scope terms without adding them automatically.

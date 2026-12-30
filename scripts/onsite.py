@@ -374,17 +374,19 @@ def summary(report):
             lines.append('- '+_text(t['id']+'　'+t['role']+'　'+t['need']+'　'+state))
     if 'work' in report:
         lines.extend(['','## 业务事实与核对范围'])
-        if report['work'].get('mode')=='assignment':
+        if report['work'].get('mode')=='verified':
+            lines.append('由原件保管方按项目、业务用途和月份核对独立办理明细及共同上游。交付前回读，撤回或同源时停止受影响的工作。')
+        if report['work'].get('mode') in ('verified','assignment'):
             lines.append('按客户原话核对每个筛选值。宿主独立核实原始派单，入口与派单不符时保留原问，重新选定并验权。')
-        if report['work'].get('mode') in ('field','assignment'):
+        if report['work'].get('mode') in ('field','assignment','verified'):
             lines.append('用现场说法核对分组，按月对照原始批次、收件决定和执行记录。选错工作项时保留原问，重新选定并验权。')
-        if report['work'].get('mode') in ('workbench','decisions','field','assignment'):
+        if report['work'].get('mode') in ('workbench','decisions','field','assignment','verified'):
             lines.append('先按原始工作项核用途。自由提问不继承入口。独立判断业务事实改变时用户所问的量会怎样变化。')
             for row in report['work']['routes']:
                 lines.append('- '+_text(row['entry']+'　'+row['example']+'　'+'、'.join(row['roles'])+'　'+'、'.join(row['months'])))
-        if report['work'].get('mode') in ('focus','workbench','decisions','field','assignment'):
+        if report['work'].get('mode') in ('focus','workbench','decisions','field','assignment','verified'):
             lines.append('接手时由独立读者从原话标出背景、排除目标和分列范围。核实当前目标，保留授权、时间和原始证据。')
-        if report['work'].get('mode') in ('continuity','focus','workbench','decisions','field','assignment'):
+        if report['work'].get('mode') in ('continuity','focus','workbench','decisions','field','assignment','verified'):
             lines.append('由客户独立保管用语记录和当前登记指纹。按月份核对继承、撤销和改绑，换批重取凭证。')
             for use in report['work']['uses']:
                 lines.append('- '+_text(use['concept']+'　适用例　'+use['example']+'　反例　'+use['contrast']))

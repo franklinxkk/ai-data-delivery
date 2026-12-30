@@ -16,7 +16,7 @@ MODE = 'acceptance'
 
 
 def enabled(book):
-    return book.get('work', {}).get('mode') in (MODE,meaning.MODE,meaning.FOCUS,meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT)
+    return book.get('work', {}).get('mode') in (MODE,meaning.MODE,meaning.FOCUS,meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED)
 
 
 def worksheet(book):
@@ -81,12 +81,15 @@ def verify(book, pin, model, rule, proposal, concept):
             'no current host acceptance for this deployment')
     token = binding(book, pin, model, rule['task'], rule['role'])
     reading = rule.get('review')
-    require(type(reading) is dict and set(reading)=={'binding','expires','goal'}
+    fields = {'binding','expires','goal'}
+    if book['work']['mode']==meaning.VERIFIED and type(reading) is dict and 'exclusions' in reading:
+        fields.add('exclusions')
+    require(type(reading) is dict and set(reading)==fields
             and reading['binding']==token and o.number(reading['expires']) and time.time()<reading['expires'],
             'obtain the current independent interpretation from the host')
     expected=dict(proposal, concept=concept)
     dissent=o.digest(reading['goal'])!=o.digest(expected)
-    require(not dissent or book['work']['mode'] in (meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT),
+    require(not dissent or book['work']['mode'] in (meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED),
             'the independent interpretation disagrees with the requested work')
     result=dict(method='review',binding=token,acceptance=accepted['evidence'],review=o.digest(reading))
     if meaning.enabled(book):
@@ -143,8 +146,9 @@ def presentation(text, target, terms):
     require(len(ids)==1 and ids[0][0]==value, 'confirm the single authorized identifier or output format')
     i,j = ids[0].span()
     left,right = masked[:i],masked[j:]
+    short=tuple(p+t[:-1] for t in terms if len(t)>1 and t.endswith('号') for p in ('这','那'))
     if len(value)>=4 and value.isdecimal() and (
-            left.endswith(('那张','这张','那笔','这笔','那单','这单','编号')) or
+            left.endswith(('那张','这张','那笔','这笔','那单','这单','编号')+short) or
             right.startswith(('这单','那单','这张','这笔','那笔'))):
         require(not re.match(r'(?:元|人|件|次|份|张|月|年|天|千|万|个|%|号以外)',right),
                 'identifier conflicts with another quantity')

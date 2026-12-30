@@ -4,7 +4,7 @@ description: 根据表结构、业务口述和制度建立可计算的企业本�
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.35.0
+  version: 0.36.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -17,7 +17,7 @@ metadata:
 
 # AI Data Delivery
 
-**从客户原话和实际办理凭单验收本体。** 新项目按[现场取值验收与派单](references/onsite-assignment.md)核对具体筛选值、分组简称、收件决定和独立执行记录。智能工作台从上游取得原始派单，与用户打开的工作分别核对。选错后保留原问，明确改选后重验。已有[现场验收](references/onsite-field.md)、[收件记录](references/onsite-decisions.md)、[工作台](references/onsite-workspace.md)和[词义](references/onsite-meaning.md)可沿用。
+**先取得独立的客户办理原件。** 新项目按[独立取证与交付复核](references/onsite-custody.md)接入客户保管的登记。用同一批次能区分两种口径的真实业务办理量复算，核对各凭证的上游。缺件、同源或撤回时指出受影响的用途和月份，不能改用旧模式绕过。再按[现场取值与派单](references/onsite-assignment.md)核对客户实际用词、筛选值和业务入口。 让独立读者从原问标注背景、排除目标和分列范围。排除项不能当作正向证据。对照原件和当前授权复查结果。
 
 **在交付前区分相近业务量。** 基础模式走[建模与验收](references/onsite-acceptance.md)。先核对原件，把单事实对照与独立词义验收留在交付档案。线上由模型独立理解原问、核对授权目录，服务校验对象、范围与证据。存量档案保留原路径。
 

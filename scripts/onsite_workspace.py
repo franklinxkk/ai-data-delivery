@@ -11,9 +11,9 @@ else:
     import ontology as o, onsite_meaning as memory, onsite_purpose as purpose, onsite_focus as focus
 
 if __package__:
-    from . import onsite_decision as decisions, onsite_field as field, onsite_assignment as dispatch
+    from . import onsite_decision as decisions, onsite_field as field, onsite_assignment as dispatch, onsite_custody as independent
 else:
-    import onsite_decision as decisions, onsite_field as field, onsite_assignment as dispatch
+    import onsite_decision as decisions, onsite_field as field, onsite_assignment as dispatch, onsite_custody as independent
 
 require = o.require
 MODE = 'workbench'
@@ -60,7 +60,7 @@ def prepare(book,pin,register,current,catalog):
     Give the independent reviewer only the sheet and original evidence.
     """
     memory._registered(book,pin,register,current)
-    require(book['work']['mode'] in (MODE,decisions.MODE,field.MODE,dispatch.MODE),'use a commissioned workbench deployment')
+    require(book['work']['mode'] in (MODE,decisions.MODE,field.MODE,dispatch.MODE,independent.MODE),'use a commissioned workbench deployment')
     validate(book)
     require(type(catalog) is dict and len(catalog)<=64 and set(catalog)=={r['entry'] for r in book['work']['routes']},
             'supply the approved subset of original workbench operations')
@@ -72,7 +72,7 @@ def prepare(book,pin,register,current,catalog):
     return dict(sheet=sheet,basis=o.digest([book['project'],pin,current,sheet]))
 
 
-def commission(book,pin,register,current,catalog,review,*,archive=None):
+def commission(book,pin,register,current,catalog,review,*,archive=None,custody=None):
     """Verify both sides of each real handoff against the customer's independent predictions."""
     prep=prepare(book,pin,register,current,catalog)
     _fields(review,'basis holder effects','obtain a current, separate customer review')
@@ -92,9 +92,13 @@ def commission(book,pin,register,current,catalog,review,*,archive=None):
         routes.append(dict(entry=row['entry'],operation=o.digest(catalog[row['entry']]),use=key,roles=row['roles'],months=row['months']))
     cert=deepcopy(dict(project=book['project'],decision=pin,meaning=current,source=o.digest(catalog),
                          evidence=o.digest(review),routes=routes))
-    if book['work']['mode'] in (field.MODE,dispatch.MODE):
+    mode=book['work']['mode']
+    require(custody is None or mode==independent.MODE,'use verified mode for independent customer originals')
+    if mode in (field.MODE,dispatch.MODE,independent.MODE):
         cert['proof']=field.prove(book,pin,register,catalog,cert,archive)
-    elif book['work']['mode']==decisions.MODE:
+        if mode==independent.MODE:
+            cert['proof']['custody']=independent.prove(book,register,catalog,cert,archive,custody)
+    elif mode==decisions.MODE:
         cert['proof']=decisions.prove(book,pin,register,catalog,cert,archive)
     else:
         require(archive is None,'use decisions mode to require recipient proof')
@@ -156,21 +160,24 @@ def capture(cert,head,admission,session,event,reading,*,assignment=None):
                 use=use,reading=deepcopy(reading),**extra)
 
 
-def provider(read_rule, read_workspace):
+def provider(read_rule, read_workspace, *, custody=None):
     """Adapt two host callbacks. Re-read the original server receipt and live state on every check.
     No query, task choice or client event goes into either callback.
     """
     def current():
         rule=deepcopy(read_rule())
-        require(type(rule) is dict and 'workspace' not in rule,'obtain a clean server authorization')
+        require(type(rule) is dict and 'workspace' not in rule and '_custody' not in rule,'obtain a clean server authorization')
         rule['workspace']=deepcopy(read_workspace())
+        if custody is not None:
+            rule['_custody']=independent.Reader(custody)
         return rule
     return current
 
 
 def verify(book,rule,month,concept,observed=None):
     packet=rule.get('workspace')
-    linked = book['work']['mode'] == dispatch.MODE
+    mode=book['work']['mode']
+    linked = mode in (dispatch.MODE,independent.MODE)
     _fields(packet,'certificate head session event receipt'+(' assignment' if linked else ''),'reload the original workbench receipt and current sources')
     require('origin_use' not in rule,'do not substitute a planner-selected legacy use')
     saved=packet['receipt']
@@ -199,11 +206,16 @@ def verify(book,rule,month,concept,observed=None):
     read=saved['reading']
     effects=read['effects']
     require(len(effects)==len(book['work']['probes']),'refresh the current purpose scenarios')
-    strong=book['work']['mode'] in (decisions.MODE,field.MODE,dispatch.MODE)
-    if book['work']['mode'] in (field.MODE,dispatch.MODE):
+    strong=mode in (decisions.MODE,field.MODE,dispatch.MODE,independent.MODE)
+    if mode in (field.MODE,dispatch.MODE,independent.MODE):
         witness=packet['certificate'].get('proof',{}).get('execution')
         require(type(witness) is str and len(witness)==64,'recommission actual downstream execution')
     require(('proof' in packet['certificate'])==strong,'recommission the required original decisions')
+    if mode==independent.MODE:
+        independent.verify(book,rule,month,concept)
+    else:
+        require('_custody' not in rule and 'custody' not in packet['certificate'].get('proof',{}),
+                'use verified mode for independent customer originals')
     options=[]
     overlap=False
     signal='unknown'

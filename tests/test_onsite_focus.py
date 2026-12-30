@@ -53,6 +53,29 @@ class Focus(unittest.TestCase):
         self.choose('合计几份？')
         self.assertIsNone(self.c.answer()['purpose']['purpose']['owner'])
 
+    def test_rejected_target_is_not_positive_support(self):
+        for q in ('所有回执先别报','所有回执就不用报了','所有回执我不要','我不要所有回执','我不看所有回执'):
+            with self.subTest(q=q):
+                self.choose(q+'，查及时的件数。',rejected=['所有回执'])
+                self.assertRaisesRegex(ValueError,'explicitly excludes',self.c.answer)
+                self.choose(q.replace('所有回执','按期回执')+'，全部回执几份？',rejected=['按期回执'])
+                r=self.c.answer()
+                self.assertEqual(r['rows'],[[3]])
+                self.assertEqual(r['purpose']['purpose']['rejected'],['inTime'])
+
+    def test_negation_scope(self):
+        self.choose('不要漏掉所有回执，合计几份？')
+        self.assertEqual(self.c.answer()['rows'],[[3]])
+        self.choose('所有回执不要漏掉，合计几份？',rejected=['所有回执'])
+        result=self.c.answer()['purpose']['purpose']
+        self.assertFalse(result['rejected'])
+        self.assertIsNone(result['owner'])
+        self.assertEqual(result['uncorroborated'],1)
+        self.choose('所有回执，排除东站，合计几份？', rejected=['所有回执'])
+        note=focus.verify(self.c.book,self.c.rule,MONTH,'allSlips')
+        self.assertIn('排除东站',note['presentation'])
+        self.assertFalse(note['rejected'])
+
     def test_scope_integrity(self):
         self.choose('所有回执和按期回执各几份？')
         self.assertRaises(ValueError,self.c.answer)

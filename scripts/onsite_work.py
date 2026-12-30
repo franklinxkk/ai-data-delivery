@@ -30,12 +30,12 @@ def validate(book, assets):
     require(tasks and type(w) is dict and (set(w) in ({'cues','facts'}, {'cues','facts','probes'}) or
             set(w)=={'cues','facts','probes','mode'} and w['mode']==acceptance.MODE or
             set(w)=={'cues','facts','probes','mode','uses'} and w['mode'] in (meaning.MODE,meaning.FOCUS) or
-            set(w)=={'cues','facts','probes','mode','uses','routes'} and w['mode'] in (meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT)) and
+            set(w)=={'cues','facts','probes','mode','uses','routes'} and w['mode'] in (meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED)) and
             type(w['cues']) is dict and set(w['cues'])==set(concepts),
             'record role tasks and distinguishing language for each concept')
     if meaning.enabled(book):
         meaning.validate(book)
-        if w['mode'] in (meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT):
+        if w['mode'] in (meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED):
             if __package__:
                 from . import onsite_workspace
             else:
@@ -174,6 +174,12 @@ def _enumeration(text, dims, group, where, *, labels=(), reviewed=False, lists=(
             # A second reader identified the full literal list as the output grain.
             # The complete-domain, no-filter and no-exclusion guards still apply.
             marker=True
+        if not marker and reviewed and text[i:j] in lists:
+            # The host has separately read the list as an output grain.
+            # Permit a dated description before the distribution marker, but
+            # never delete it. Do not consume a third item or a new predicate.
+            tail=acceptance._MONTH.sub('#',text[j:])
+            marker=re.match(r'(?:,#|(?=[^,]))[^,。;!?、和及与或另加剔除不等+还有含补外再并只限也\d]{0,32}(?:各自|分别|各是|各有|分列)',tail)
         if not marker and reviewed:
             # An independently confirmed, complete enumeration remains scoped to
             # its field. Do not swallow another item or any intervening phrase.
@@ -256,7 +262,7 @@ def serve(book,pin,assets,provider,inputs,proposal):
     cues=book['work']['cues']
     if enhanced:
         cues=purpose.vocabulary(book)
-    focused=book['work'].get('mode') in (meaning.FOCUS,meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT)
+    focused=book['work'].get('mode') in (meaning.FOCUS,meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED)
     direct=False if focused else _contrast(spec,cues,raw,concept)
     if commissioned:
         validated=acceptance.verify(book,pin,model,rule,proposal,concept)

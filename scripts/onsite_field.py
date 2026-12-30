@@ -58,7 +58,7 @@ def prove(book, pin, register, catalog, certificate, archive):
     proof = decision.prove(book, pin, register, catalog, certificate,
                            {k: archive[k] for k in ('assets', 'batch', 'orders', 'record')})
     data = archive['dispatch']
-    linked = book['work']['mode'] == assignment.MODE
+    linked = book['work']['mode'] in (assignment.MODE, 'verified')
     decision._fields(data, 'groups entries values' if linked else 'groups entries')
     if linked:
         assignment.check_values(book, data)

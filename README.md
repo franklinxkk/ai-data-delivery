@@ -1,8 +1,8 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.35.0
+# AI Data Delivery · 0.36.0
 
-**Check customer expressions and actual decisions.** For new projects use [filter examples and workbench assignments](references/onsite-assignment.md). Verify spoken filter values and grouping names against the model, then compare original receipt and execution records. The host separately checks the upstream assignment and selected item. Reauthorize after explicit reselection. Existing [field](references/onsite-field.md), [decisions](references/onsite-decisions.md), [workbench](references/onsite-workspace.md) and [meaning](references/onsite-meaning.md) contracts remain available.
+**Start with customer-held action vouchers.** For new sites, connect the [independent register](references/onsite-custody.md). Reconcile a distinguishing batch with actual decisions, tracing shared upstream sources. Report missing, shared or withdrawn evidence for the affected use and period. Never downgrade to bypass a failed check. Check [customer vocabulary and dispatch](references/onsite-assignment.md). Let a blind reader mark background, rejected goals and output lists. Never count a rejected label as positive evidence. Recheck originals and authority before returning the result.
 
 **Settle business distinctions at handoff.** For offline commissioning use [modeling and acceptance](references/onsite-acceptance.md). Recalculate one-fact examples and verify language independently before deployment. At runtime let an independent reader interpret the original question and authorized catalog. Preserve existing contracts on older projects.
 
