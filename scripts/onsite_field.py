@@ -58,7 +58,7 @@ def prove(book, pin, register, catalog, certificate, archive):
     proof = decision.prove(book, pin, register, catalog, certificate,
                            {k: archive[k] for k in ('assets', 'batch', 'orders', 'record')})
     data = archive['dispatch']
-    linked = book['work']['mode'] in (assignment.MODE, 'verified')
+    linked = book['work']['mode'] in (assignment.MODE, 'verified', 'connected')
     decision._fields(data, 'groups entries values' if linked else 'groups entries')
     if linked:
         assignment.check_values(book, data)
@@ -113,7 +113,7 @@ def prove(book, pin, register, catalog, certificate, archive):
     return proof
 
 
-def _transition(old, replacement, admission):
+def _transition(old, replacement, admission, *, channel=None):
     ws = _workspace()
     require(type(old) is dict, 'reload the selected work item')
     linked = 'assignment' in old
@@ -127,12 +127,12 @@ def _transition(old, replacement, admission):
     read = receipt.get('reading')
     require(linked == ('dispatchers' in cert['proof']), 'reload the original assignment')
     order = old.get('assignment')
-    check = ws.capture(cert, old['head'], admission, prior, old['event'], read, assignment=order)
+    check = ws.capture(cert, old['head'], admission, prior, old['event'], read, assignment=order, channel=channel)
     require(o.digest(check) == o.digest(receipt) and check['use'] is not None,
             'reload the active work item before changing it')
     current = replacement['session']
     event = replacement['event']
-    new = ws.capture(cert, old['head'], admission, current, event, read, assignment=order)
+    new = ws.capture(cert, old['head'], admission, current, event, read, assignment=order, channel=channel)
     if linked:
         require(prior['assignment'] == current['assignment'] and new['assigned'] in (None, new['use']),
                 'select an operation consistent with the original dispatch')
@@ -143,6 +143,10 @@ def _transition(old, replacement, admission):
     require(all(o.digest(prior[k]) == o.digest(current[k]) for k in
                 ('project','session','epoch','subject','role','month','key','question')),
             'identity, authorization, question or object changed; restart from current scope')
+    if 'job' in check:
+        require(check['job']['receipt'] == new['job']['receipt'] and check['job']['kind'] == new['job']['kind']
+                and new['job'].get('entry', event['entry']) == event['entry'],
+                'the receiving field changed or does not match the new operation')
     token = o.digest([check, new, admission])
     packet = dict(certificate=cert, head=old['head'], session=current, event=event, receipt=new)
     if linked:
@@ -150,12 +154,12 @@ def _transition(old, replacement, admission):
     return token, packet
 
 
-def selection(old, replacement, admission):
+def selection(old, replacement, admission, *, channel=None):
     """Only for the host after the user selects an existing authorized item."""
-    return _transition(old, replacement, admission)[0]
+    return _transition(old, replacement, admission, channel=channel)[0]
 
 
-def resume(read_current, consume):
+def resume(read_current, consume, *, channel=None):
     """Re-read both grants, then atomically consume a host-held user choice.
 
     read_current() returns (old_packet, new_session_and_event, current_admission).
@@ -163,8 +167,8 @@ def resume(read_current, consume):
     transaction and return True only after commit. This grants no data access.
     """
     original = deepcopy(read_current())
-    token, packet = _transition(*original)
+    token, packet = _transition(*original, channel=channel)
     require(consume(token) is True, 'explicit reselection missing, expired or already used')
-    again, _ = _transition(*deepcopy(read_current()))
+    again, _ = _transition(*deepcopy(read_current()), channel=channel)
     require(again == token, 'authorization changed during reselection; choose again')
     return deepcopy(packet)

@@ -1,8 +1,8 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.36.0
+# AI Data Delivery · 0.37.0
 
-**先取得独立的客户办理原件。** 新项目按[独立取证与交付复核](references/onsite-custody.md)接入客户保管的登记。用同一批次能区分两种口径的真实业务办理量复算，核对各凭证的上游。缺件、同源或撤回时指出受影响的用途和月份，不能改用旧模式绕过。再按[现场取值与派单](references/onsite-assignment.md)核对客户实际用词、筛选值和业务入口。 让独立读者从原问标注背景、排除目标和分列范围。排除项不能当作正向证据。对照原件和当前授权复查结果。
+**先确认结果要交给谁。** 新项目按[工作台填报与交接](references/onsite-job.md)用 connected 对接真实收件字段和[独立取证](references/onsite-acquisition.md)。自由问答不继承菜单或历史任务。让模型解释原话，服务端核对当前任务和[办理原件](references/onsite-custody.md)。用同一批次能区分两种口径的真实业务办理量复算，核对各凭证的上游。缺件、同源或撤回时指出受影响的用途和月份，不能改用旧模式绕过。再按[现场取值与派单](references/onsite-assignment.md)核对客户实际用词、筛选值和业务入口。 让独立读者从原问标注背景、排除目标和分列范围。排除项不能当作正向证据。对照原件和当前授权复查结果。
 
 **在交付前区分相近业务量。** 基础模式走[建模与验收](references/onsite-acceptance.md)。先核对原件，把单事实对照与独立词义验收留在交付档案。线上由模型独立理解原问、核对授权目录，服务校验对象、范围与证据。存量档案保留原路径。
 

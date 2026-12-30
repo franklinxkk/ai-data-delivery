@@ -16,7 +16,7 @@ MODE = 'acceptance'
 
 
 def enabled(book):
-    return book.get('work', {}).get('mode') in (MODE,meaning.MODE,meaning.FOCUS,meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED)
+    return book.get('work', {}).get('mode') in (MODE,meaning.MODE,meaning.FOCUS,meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED,meaning.CONNECTED)
 
 
 def worksheet(book):
@@ -82,14 +82,14 @@ def verify(book, pin, model, rule, proposal, concept):
     token = binding(book, pin, model, rule['task'], rule['role'])
     reading = rule.get('review')
     fields = {'binding','expires','goal'}
-    if book['work']['mode']==meaning.VERIFIED and type(reading) is dict and 'exclusions' in reading:
+    if book['work']['mode'] in (meaning.VERIFIED,meaning.CONNECTED) and type(reading) is dict and 'exclusions' in reading:
         fields.add('exclusions')
     require(type(reading) is dict and set(reading)==fields
             and reading['binding']==token and o.number(reading['expires']) and time.time()<reading['expires'],
             'obtain the current independent interpretation from the host')
     expected=dict(proposal, concept=concept)
     dissent=o.digest(reading['goal'])!=o.digest(expected)
-    require(not dissent or book['work']['mode'] in (meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED),
+    require(not dissent or book['work']['mode'] in (meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED,meaning.CONNECTED),
             'the independent interpretation disagrees with the requested work')
     result=dict(method='review',binding=token,acceptance=accepted['evidence'],review=o.digest(reading))
     if meaning.enabled(book):

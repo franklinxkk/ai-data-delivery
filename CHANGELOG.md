@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.37.0
+
+- Add connected mode for explicit workbench fill requests. Bind the authenticated turn to the current customer task and independently recorded receiving field. Keep free questions and verified dispatches separate.
+- Acquire operation, batch, order, execution and vouchers through host readers. Trace registered parents before selecting an independent source, report missing evidence and recheck originals at delivery.
+- Existing deployments retain their checks. Connected deployments require new host readers and commissioning. The query engine is unchanged.
+
 ## 0.36.0
 
 - Add verified deployments with a host reader for pre-approval action vouchers, upstream lineage and live withdrawal. Reconcile by project, operation and month. A file supplied by the planner cannot serve as the reader.

@@ -133,7 +133,7 @@ def verify(book,rule,month,concept):
     raw=task['question']
     current=[];excluded=[];shown=[];lists=[];edges=set();pos=0
     original=intent.norm(raw)
-    verified=book['work']['mode']==meaning.VERIFIED
+    verified=book['work']['mode'] in (meaning.VERIFIED,meaning.CONNECTED)
     if verified:
         corroborated=_corroborate(raw,note['marks'].get('rejected',[]) if type(note['marks']) is dict else [],
                                   rule['review'],register,month,dims)

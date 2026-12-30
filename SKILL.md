@@ -4,7 +4,7 @@ description: Build a business ontology from schemas, interviews and policies. Us
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.36.0
+  version: 0.37.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -17,7 +17,7 @@ metadata:
 
 # AI Data Delivery
 
-**Start with customer-held action vouchers.** For new sites, connect the [independent register](references/onsite-custody.md). Reconcile a distinguishing batch with actual decisions, tracing shared upstream sources. Report missing, shared or withdrawn evidence for the affected use and period. Never downgrade to bypass a failed check. Check [customer vocabulary and dispatch](references/onsite-assignment.md). Let a blind reader mark background, rejected goals and output lists. Never count a rejected label as positive evidence. Recheck originals and authority before returning the result.
+**Identify who will use the result.** For new sites use connected mode for [workbench field requests](references/onsite-job.md) and [independent acquisition](references/onsite-acquisition.md). Never inherit an open page or prior task in free chat. Let the model interpret the question. Recheck the actual task and [customer originals](references/onsite-custody.md). Reconcile a distinguishing batch with actual decisions, tracing shared upstream sources. Report missing, shared or withdrawn evidence for the affected use and period. Never downgrade to bypass a failed check. Check [customer vocabulary and dispatch](references/onsite-assignment.md). Let a blind reader mark background, rejected goals and output lists. Never count a rejected label as positive evidence. Recheck originals and authority before returning the result.
 
 **Settle business distinctions at handoff.** For offline commissioning use [modeling and acceptance](references/onsite-acceptance.md). Recalculate one-fact examples and verify language independently before deployment. At runtime let an independent reader interpret the original question and authorized catalog. Preserve existing contracts on older projects.
 

@@ -30,12 +30,12 @@ def validate(book, assets):
     require(tasks and type(w) is dict and (set(w) in ({'cues','facts'}, {'cues','facts','probes'}) or
             set(w)=={'cues','facts','probes','mode'} and w['mode']==acceptance.MODE or
             set(w)=={'cues','facts','probes','mode','uses'} and w['mode'] in (meaning.MODE,meaning.FOCUS) or
-            set(w)=={'cues','facts','probes','mode','uses','routes'} and w['mode'] in (meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED)) and
+            set(w)=={'cues','facts','probes','mode','uses','routes'} and w['mode'] in (meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED,meaning.CONNECTED)) and
             type(w['cues']) is dict and set(w['cues'])==set(concepts),
             'record role tasks and distinguishing language for each concept')
     if meaning.enabled(book):
         meaning.validate(book)
-        if w['mode'] in (meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED):
+        if w['mode'] in (meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED,meaning.CONNECTED):
             if __package__:
                 from . import onsite_workspace
             else:
@@ -262,7 +262,7 @@ def serve(book,pin,assets,provider,inputs,proposal):
     cues=book['work']['cues']
     if enhanced:
         cues=purpose.vocabulary(book)
-    focused=book['work'].get('mode') in (meaning.FOCUS,meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED)
+    focused=book['work'].get('mode') in (meaning.FOCUS,meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD,meaning.ASSIGNMENT,meaning.VERIFIED,meaning.CONNECTED)
     direct=False if focused else _contrast(spec,cues,raw,concept)
     if commissioned:
         validated=acceptance.verify(book,pin,model,rule,proposal,concept)

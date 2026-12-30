@@ -124,6 +124,9 @@ def verify(book, rule, month, concept):
     seals = cert['proof'].get('custody')
     require(type(seals) is dict, 'recommission independent customer evidence')
     chosen = {x['entry'] for x in (packet['assignment'],packet['event']) if x is not None}
+    field = packet['receipt'].get('job', {}).get('entry')
+    if field is not None:
+        chosen.add(field)
     uses = {u['example'] for u in book['work']['uses'] if u['concept'] == concept}
     allowed = {r['entry'] for r in book['work']['routes'] if r['example'] in uses
                and month in r['months'] and rule['role'] in r['roles']}
