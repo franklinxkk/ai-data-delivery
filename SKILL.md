@@ -4,7 +4,7 @@ description: Build a business ontology from schemas, interviews and policies. Us
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.32.0
+  version: 0.33.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -17,7 +17,7 @@ metadata:
 
 # AI Data Delivery
 
-**Start with the decision the customer will make.** Use [workbench handoff](references/onsite-workspace.md) for new projects. Verify each operation, its near miss and a distinguishing change with the recipient. In free chat allow an unknown effect. For an explicit work item, have the host bind the authenticated source before planning and recheck it before delivery. Keep [registered meanings and focus](references/onsite-meaning.md) and existing deployment modes.
+**Start with a decision the recipient actually made.** For new projects [replay original records against recipient decisions](references/onsite-decisions.md). Check an interpretation against confirmed terms and independently observed business use. Keep the selected operation within its grant. Preserve existing [workbench](references/onsite-workspace.md) and [meaning](references/onsite-meaning.md) contracts.
 
 **Settle business distinctions at handoff.** For offline commissioning use [modeling and acceptance](references/onsite-acceptance.md). Recalculate one-fact examples and verify language independently before deployment. At runtime let an independent reader interpret the original question and authorized catalog. Preserve existing contracts on older projects.
 

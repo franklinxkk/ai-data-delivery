@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.0
+
+- Add an opt-in decisions mode that reconciles signed recipient records with replayed source batches by operation and month. Reject shared origins, ambiguous totals and inconsistent mappings.
+- Record a single dissenting interpretation without giving it sole control of the result. Resolve a purpose-only review disagreement only when supported by separate evidence.
+- Preserve existing workbench contracts, caller permissions, original dates and the query engine.
+
 ## 0.32.0
 
 - Commission customer operations and their near misses against independently reviewed business scenarios.

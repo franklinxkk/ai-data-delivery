@@ -11,10 +11,11 @@ require = o.require
 MODE = 'continuity'
 FOCUS = 'focus'
 WORKBENCH = 'workbench'
+DECISIONS = 'decisions'
 
 
 def enabled(book):
-    return book.get('work', {}).get('mode') in (MODE,FOCUS,WORKBENCH)
+    return book.get('work', {}).get('mode') in (MODE,FOCUS,WORKBENCH,DECISIONS)
 
 
 def _label(s, limit=96):
@@ -238,7 +239,7 @@ def verify(book,pin,rule,month,concept):
     current=rule.get('meaning_head')
     _registered(book,pin,register,current)
     require(rule['admission']['evidence']==current,'refresh the admission after a meaning change')
-    if book['work']['mode'] in (FOCUS,WORKBENCH):
+    if book['work']['mode'] in (FOCUS,WORKBENCH,DECISIONS):
         if __package__:
             from . import onsite_focus
         else:
@@ -248,12 +249,12 @@ def verify(book,pin,rule,month,concept):
         observation=inspect(register,rule['task']['question'],month)
     # A consumer-selected workflow field, if present, arrives from the host.
     # It must be bound before planning, never inferred from proposed SQL or a task choice.
-    if book['work']['mode']==WORKBENCH:
+    if book['work']['mode'] in (WORKBENCH,DECISIONS):
         if __package__:
             from . import onsite_workspace
         else:
             import onsite_workspace
-        observation['workbench']=onsite_workspace.verify(book,rule,month,concept)
+        observation['workbench']=onsite_workspace.verify(book,rule,month,concept,observation)
     if 'origin_use' in rule:
         import time
         use=rule['origin_use']

@@ -16,7 +16,7 @@ MODE = 'acceptance'
 
 
 def enabled(book):
-    return book.get('work', {}).get('mode') in (MODE,meaning.MODE,meaning.FOCUS,meaning.WORKBENCH)
+    return book.get('work', {}).get('mode') in (MODE,meaning.MODE,meaning.FOCUS,meaning.WORKBENCH,meaning.DECISIONS)
 
 
 def worksheet(book):
@@ -84,11 +84,20 @@ def verify(book, pin, model, rule, proposal, concept):
     require(type(reading) is dict and set(reading)=={'binding','expires','goal'}
             and reading['binding']==token and o.number(reading['expires']) and time.time()<reading['expires'],
             'obtain the current independent interpretation from the host')
-    require(o.digest(reading['goal'])==o.digest(dict(proposal, concept=concept)),
+    expected=dict(proposal, concept=concept)
+    dissent=o.digest(reading['goal'])!=o.digest(expected)
+    require(not dissent or book['work']['mode']==meaning.DECISIONS,
             'the independent interpretation disagrees with the requested work')
     result=dict(method='review',binding=token,acceptance=accepted['evidence'],review=o.digest(reading))
     if meaning.enabled(book):
         result['purpose']=meaning.verify(book,pin,rule,proposal['month'],concept)
+        if dissent:
+            if __package__:
+                from . import onsite_decision
+            else:
+                import onsite_decision
+            onsite_decision.resolve_review(book,rule,reading['goal'],expected,result['purpose'])
+            result['resolved_purpose_difference']=True
     return result
 
 

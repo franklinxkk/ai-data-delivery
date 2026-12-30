@@ -1,8 +1,8 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.32.0
+# AI Data Delivery · 0.33.0
 
-**Start with the decision the customer will make.** Use [workbench handoff](references/onsite-workspace.md) for new projects. Verify each operation, its near miss and a distinguishing change with the recipient. In free chat allow an unknown effect. For an explicit work item, have the host bind the authenticated source before planning and recheck it before delivery. Keep [registered meanings and focus](references/onsite-meaning.md) and existing deployment modes.
+**Start with a decision the recipient actually made.** For new projects [replay original records against recipient decisions](references/onsite-decisions.md). Check an interpretation against confirmed terms and independently observed business use. Keep the selected operation within its grant. Preserve existing [workbench](references/onsite-workspace.md) and [meaning](references/onsite-meaning.md) contracts.
 
 **Settle business distinctions at handoff.** For offline commissioning use [modeling and acceptance](references/onsite-acceptance.md). Recalculate one-fact examples and verify language independently before deployment. At runtime let an independent reader interpret the original question and authorized catalog. Preserve existing contracts on older projects.
 

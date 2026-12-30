@@ -10,6 +10,11 @@ if __package__:
 else:
     import ontology as o, onsite_meaning as memory, onsite_purpose as purpose, onsite_focus as focus
 
+if __package__:
+    from . import onsite_decision as decisions
+else:
+    import onsite_decision as decisions
+
 require = o.require
 MODE = 'workbench'
 
@@ -55,7 +60,7 @@ def prepare(book,pin,register,current,catalog):
     Give the independent reviewer only the sheet and original evidence.
     """
     memory._registered(book,pin,register,current)
-    require(book['work']['mode']==MODE,'use a commissioned workbench deployment')
+    require(book['work']['mode'] in (MODE,decisions.MODE),'use a commissioned workbench deployment')
     validate(book)
     require(type(catalog) is dict and len(catalog)<=64 and set(catalog)=={r['entry'] for r in book['work']['routes']},
             'supply the approved subset of original workbench operations')
@@ -67,7 +72,7 @@ def prepare(book,pin,register,current,catalog):
     return dict(sheet=sheet,basis=o.digest([book['project'],pin,current,sheet]))
 
 
-def commission(book,pin,register,current,catalog,review):
+def commission(book,pin,register,current,catalog,review,*,archive=None):
     """Verify both sides of each real handoff against the customer's independent predictions."""
     prep=prepare(book,pin,register,current,catalog)
     _fields(review,'basis holder effects','obtain a current, separate customer review')
@@ -85,8 +90,13 @@ def commission(book,pin,register,current,catalog,review):
         require(effects['action']==signature and effects['excluded'] in signatures.values()
                 and effects['excluded']!=signature,'the customer operation conflicts with the modeled use: '+row['entry'])
         routes.append(dict(entry=row['entry'],operation=o.digest(catalog[row['entry']]),use=key,roles=row['roles'],months=row['months']))
-    return deepcopy(dict(project=book['project'],decision=pin,meaning=current,source=o.digest(catalog),
+    cert=deepcopy(dict(project=book['project'],decision=pin,meaning=current,source=o.digest(catalog),
                          evidence=o.digest(review),routes=routes))
+    if book['work']['mode']==decisions.MODE:
+        cert['proof']=decisions.prove(book,pin,register,catalog,cert,archive)
+    else:
+        require(archive is None,'use decisions mode to require recipient proof')
+    return cert
 
 
 def _origin(session,event,cert):
@@ -121,7 +131,10 @@ def capture(cert,head,admission,session,event,reading):
             (admission.get('decision'),admission.get('evidence'),admission.get('project'))
             and _text(admission.get('snapshot')),'obtain current purpose and deployment receipts')
     use=_origin(session,event,cert)
-    _fields(reading,'span effects','use one original passage and neutral predictions')
+    if 'proof' in cert:
+        require(type(reading) is dict,'obtain the independent readings')
+        decisions.destination(session,cert,reading.get('destination'))
+    _fields(reading,'span effects destination' if 'proof' in cert else 'span effects','use one original passage and neutral predictions')
     require(type(reading['effects']) is list and 1<=len(reading['effects'])<=12 and
             all(k in ('up','down','same','unknown') for k in reading['effects']),
             'supply the effects of the customer examples or unknown')
@@ -147,7 +160,7 @@ def provider(read_rule, read_workspace):
     return current
 
 
-def verify(book,rule,month,concept):
+def verify(book,rule,month,concept,observed=None):
     packet=rule.get('workspace')
     _fields(packet,'certificate head session event receipt','reload the original workbench receipt and current sources')
     require('origin_use' not in rule,'do not substitute a planner-selected legacy use')
@@ -169,6 +182,10 @@ def verify(book,rule,month,concept):
     read=saved['reading']
     effects=read['effects']
     require(len(effects)==len(book['work']['probes']),'refresh the current purpose scenarios')
+    strong=book['work']['mode']==decisions.MODE
+    require(('proof' in packet['certificate'])==strong,'recommission the required original decisions')
+    options=[]
+    overlap=False
     signal='unknown'
     if any(v!='unknown' for v in effects):
         raw=session['question']
@@ -179,9 +196,15 @@ def verify(book,rule,month,concept):
         for kind in ('aside','rejected'):
             for text in marks[kind]:
                 i=raw.index(text)
-                require(end<=i or start>=i+len(text),'independent readers disagree about the active purpose')
+                if not (end<=i or start>=i+len(text)):
+                    require(strong,'independent readers disagree about the active purpose')
+                    overlap=True
         options=[k for k,v in purpose._signature(book).items() if all(
             a=='unknown' or a==b for a,b in zip(effects,v))]
-        require(options and concept in options,'the customer example contradicts this business purpose')
+        require(strong or (options and concept in options),'the customer example contradicts this business purpose')
         signal='distinct' if len(options)==1 else 'partial'
-    return dict(channel='entry' if use else 'free',operation=use,observation=signal,receipt=o.digest(saved))
+    result=dict(channel='entry' if use else 'free',operation=use,observation=signal,receipt=o.digest(saved))
+
+    if strong:
+        result['decision']=decisions.evaluate(book,rule,month,concept,options,overlap,observed)
+    return result
