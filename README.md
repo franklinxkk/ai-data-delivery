@@ -1,8 +1,8 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.33.0
+# AI Data Delivery · 0.34.0
 
-**Start with a decision the recipient actually made.** For new projects [replay original records against recipient decisions](references/onsite-decisions.md). Check an interpretation against confirmed terms and independently observed business use. Keep the selected operation within its grant. Preserve existing [workbench](references/onsite-workspace.md) and [meaning](references/onsite-meaning.md) contracts.
+**Verify how customers ask and what they did.** For new deployments use [field acceptance and explicit reselection](references/onsite-field.md). Check everyday group names, reconcile original records with both decisions and independent execution, and renew authorization after the user changes the selected item. Existing [decisions](references/onsite-decisions.md), [workbench](references/onsite-workspace.md) and [meaning](references/onsite-meaning.md) contracts remain available.
 
 **Settle business distinctions at handoff.** For offline commissioning use [modeling and acceptance](references/onsite-acceptance.md). Recalculate one-fact examples and verify language independently before deployment. At runtime let an independent reader interpret the original question and authorized catalog. Preserve existing contracts on older projects.
 

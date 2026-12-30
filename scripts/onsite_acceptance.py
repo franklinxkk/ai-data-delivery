@@ -16,7 +16,7 @@ MODE = 'acceptance'
 
 
 def enabled(book):
-    return book.get('work', {}).get('mode') in (MODE,meaning.MODE,meaning.FOCUS,meaning.WORKBENCH,meaning.DECISIONS)
+    return book.get('work', {}).get('mode') in (MODE,meaning.MODE,meaning.FOCUS,meaning.WORKBENCH,meaning.DECISIONS,meaning.FIELD)
 
 
 def worksheet(book):
@@ -86,7 +86,7 @@ def verify(book, pin, model, rule, proposal, concept):
             'obtain the current independent interpretation from the host')
     expected=dict(proposal, concept=concept)
     dissent=o.digest(reading['goal'])!=o.digest(expected)
-    require(not dissent or book['work']['mode']==meaning.DECISIONS,
+    require(not dissent or book['work']['mode'] in (meaning.DECISIONS,meaning.FIELD),
             'the independent interpretation disagrees with the requested work')
     result=dict(method='review',binding=token,acceptance=accepted['evidence'],review=o.digest(reading))
     if meaning.enabled(book):

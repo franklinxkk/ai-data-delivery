@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.34.0
+
+- Check customer grouping expressions against the proposed model before commissioning.
+- Match original batches and recipient decisions against independently held execution records in field mode.
+- Preserve the original question when a user explicitly selects a different authorized work item. Require a new turn, a one-use confirmation and renewed authorization.
+- Existing contracts and the query engine remain unchanged.
+
 ## 0.33.0
 
 - Add an opt-in decisions mode that reconciles signed recipient records with replayed source batches by operation and month. Reject shared origins, ambiguous totals and inconsistent mappings.

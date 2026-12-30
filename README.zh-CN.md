@@ -1,8 +1,8 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.33.0
+# AI Data Delivery · 0.34.0
 
-**先查客户实际拿什么数做决定。** 新项目按[收件记录与原始凭证交叉验收](references/onsite-decisions.md)建模。用实际执行记录区分两种合法口径。独立解读有分歧时先核对已确认用语与收件目的。选错工作项时保留授权边界。保留[工作台](references/onsite-workspace.md)和[客户词义](references/onsite-meaning.md)的既有接入。
+**先验收现场原话和实际办理结果。** 新项目使用[现场验收与工作项重选](references/onsite-field.md)。用客户常用简称验证筛选后的分组，将原始批次、收件决定和实际执行联分开核对。用户选错入口时保留原问，明确重选后重新验权。已有[收件记录](references/onsite-decisions.md)、[工作台](references/onsite-workspace.md)和[词义](references/onsite-meaning.md)接入沿用原协议。
 
 **在交付前区分相近业务量。** 基础模式走[建模与验收](references/onsite-acceptance.md)。先核对原件，把单事实对照与独立词义验收留在交付档案。线上由模型独立理解原问、核对授权目录，服务校验对象、范围与证据。存量档案保留原路径。
 

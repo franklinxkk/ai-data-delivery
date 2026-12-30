@@ -11,9 +11,9 @@ else:
     import ontology as o, onsite_meaning as memory, onsite_purpose as purpose, onsite_focus as focus
 
 if __package__:
-    from . import onsite_decision as decisions
+    from . import onsite_decision as decisions, onsite_field as field
 else:
-    import onsite_decision as decisions
+    import onsite_decision as decisions, onsite_field as field
 
 require = o.require
 MODE = 'workbench'
@@ -60,7 +60,7 @@ def prepare(book,pin,register,current,catalog):
     Give the independent reviewer only the sheet and original evidence.
     """
     memory._registered(book,pin,register,current)
-    require(book['work']['mode'] in (MODE,decisions.MODE),'use a commissioned workbench deployment')
+    require(book['work']['mode'] in (MODE,decisions.MODE,field.MODE),'use a commissioned workbench deployment')
     validate(book)
     require(type(catalog) is dict and len(catalog)<=64 and set(catalog)=={r['entry'] for r in book['work']['routes']},
             'supply the approved subset of original workbench operations')
@@ -92,7 +92,9 @@ def commission(book,pin,register,current,catalog,review,*,archive=None):
         routes.append(dict(entry=row['entry'],operation=o.digest(catalog[row['entry']]),use=key,roles=row['roles'],months=row['months']))
     cert=deepcopy(dict(project=book['project'],decision=pin,meaning=current,source=o.digest(catalog),
                          evidence=o.digest(review),routes=routes))
-    if book['work']['mode']==decisions.MODE:
+    if book['work']['mode']==field.MODE:
+        cert['proof']=field.prove(book,pin,register,catalog,cert,archive)
+    elif book['work']['mode']==decisions.MODE:
         cert['proof']=decisions.prove(book,pin,register,catalog,cert,archive)
     else:
         require(archive is None,'use decisions mode to require recipient proof')
@@ -182,7 +184,10 @@ def verify(book,rule,month,concept,observed=None):
     read=saved['reading']
     effects=read['effects']
     require(len(effects)==len(book['work']['probes']),'refresh the current purpose scenarios')
-    strong=book['work']['mode']==decisions.MODE
+    strong=book['work']['mode'] in (decisions.MODE,field.MODE)
+    if book['work']['mode']==field.MODE:
+        witness=packet['certificate'].get('proof',{}).get('execution')
+        require(type(witness) is str and len(witness)==64,'recommission actual downstream execution')
     require(('proof' in packet['certificate'])==strong,'recommission the required original decisions')
     options=[]
     overlap=False
