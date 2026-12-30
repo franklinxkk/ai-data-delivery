@@ -98,3 +98,15 @@ class Assignment(unittest.TestCase):
         self.assertEqual(assignment.value_gaps(b,rows)[0]['reason'],'wrong value')
         sample['quote']='自动批准'
         self.assertRaises(ValueError,assignment.value_gaps,b,rows)
+
+    def test_short_term_inside_another_value(self):
+        vocab={'类别':dict(values={'甲':['换热'], '乙':['换热器']})}
+        b=dict(form=dict(assurance=dict(intent=dict(dimensions=vocab))),tasks=[dict(filters=['类别'])])
+        rows=[dict(field='类别',value='甲',term='换热',quote='只算换热器'),
+              dict(field='类别',value='乙',term='换热器',quote='只算换热器')]
+        self.assertRaisesRegex(ValueError,'quote resolves differently',
+                               assignment.check_values,b,dict(values=rows))
+        rows[0]['quote']='请看换热这一类，另列乙'
+        self.assertEqual(assignment.value_gaps(b,rows),[])
+        rows[0]['quote']='换热 器'
+        self.assertRaises(ValueError,assignment.check_values,b,dict(values=rows))

@@ -12,6 +12,25 @@ MODE = 'assignment'
 require = o.require
 
 
+def _in_context(quote, word, target, dims, owners):
+    """Use the frozen reader's longest-match semantics at the quoted occurrence."""
+    text, term = intent.norm(quote), intent.norm(word)
+    start = text.find(term)
+    if start < 0 or text.find(term, start + 1) >= 0:
+        return False
+    end = start + len(term)
+    # Index only values present in this quotation, including neighbouring longer
+    # aliases. Keep each matched value's full vocabulary for the original reader.
+    active = {}
+    for i in range(len(text)):
+        for j in range(i+1, min(len(text), i+96)+1):
+            for field, value in owners.get(text[i:j], ()):
+                active.setdefault(field, {})[value] = dims[field]['values'][value]
+    matches = {(field, value) for field, vocab in active.items()
+               for a, b, value in intent._mentions(text, vocab) if a < end and start < b}
+    return matches == {target}
+
+
 def value_gaps(book, samples):
     """Report missing or conflicting customer terms. Never edit or approve the model."""
     dims = book['form']['assurance']['intent']['dimensions']
@@ -42,6 +61,8 @@ def value_gaps(book, samples):
             reason = 'ambiguous'
         elif target not in hits:
             reason = 'wrong value'
+        elif not _in_context(row['quote'], word, target, dims, owners):
+            reason = 'quote resolves differently; verify the complete expression'
         else:
             seen.add(target)
             continue
