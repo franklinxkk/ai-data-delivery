@@ -125,6 +125,44 @@ def _original(callback, scope, feed, ref):
     return data
 
 
+def _challenge(registry, feeds, scope, selected, plan, doc, report):
+    """Only a fully verified conflicting total can contradict a valid primary.
+
+    Do not switch sources or merge vouchers. A missing reserve is not evidence.
+    Each additional register must be independent of the primary and the three
+    transaction sources, for the same period and approval cutoff.
+    """
+    primary = {intent.norm(k) for k in plan[selected][1]}
+    for name, read in feeds.items():
+        if name in _FIXED or name == selected:
+            continue
+        gaps = report['gaps']
+        try:
+            at, other = _plan(registry, feeds, scope, [], name)
+            if len(other) != 5 or at != doc['approved_at'] or any(other[k] != plan[k] for k in _FIXED):
+                continue
+            ref, edges = other[name]
+            if not primary.isdisjoint(intent.norm(k) for k in edges):
+                continue
+            actions = _original(read, scope, name, ref)
+            if (at, other) != _plan(registry, feeds, scope, [], name):
+                raise ValueError('反证登记在查验期间变更')
+        except ValueError as exc:
+            gaps.append(_gap(name, str(exc)))
+            continue
+        candidate = dict(doc, actions=actions, origins=dict(doc['origins'], actions=sorted(edges)))
+        try:
+            custody._original(custody.Reader(lambda *_: candidate), *scope)
+        except (ValueError, TypeError, OverflowError) as exc:
+            if str(exc).startswith('actual action total differs from order or execution for '):
+                gaps.append(_gap(name, '独立办理原单与所选来源合计冲突，请两方保管人按同一批次逐笔核对'))
+                return False
+            gaps.append(_gap(name, '备用明细的单号、范围、数量或时点不可靠'))
+            continue
+        report['checked'].append(name)
+    return True
+
+
 class Acquirer:
     """One host installation. Only successful reads bind a scope, never diagnostics."""
     def __init__(self, registry, feeds):
@@ -163,8 +201,6 @@ class Acquirer:
                 gaps.append(_gap(feed, str(exc)))
         if len(data) != 5:
             return
-        if _plan(self._registry, self._feeds, scope, [], selected) != (at, plan):
-            raise ValueError('查验期间来源登记变化，请重取原件')
         origins = {k:sorted(plan[k][1]) for k in ('batch','order','execution')}
         origins['actions'] = sorted(plan[selected][1]) + ['acquisition-'+o.digest([scope,identity])]
         actions = data.pop(selected)
@@ -181,6 +217,10 @@ class Acquirer:
             else:
                 gaps.append(_gap(selected, '办理凭单的范围、单号、时间或数量无效'))
             return
+        if not _challenge(self._registry, self._feeds, scope, selected, plan, doc, report):
+            return
+        if _plan(self._registry, self._feeds, scope, [], selected) != (at, plan):
+            raise ValueError('查验期间来源登记变化，请重取原件')
         if bind:
             with self._lock:
                 o.require(self._pins.setdefault(scope, identity) == identity,
@@ -189,7 +229,7 @@ class Acquirer:
         return doc
 
     def _run(self, scope, bind):
-        report = dict(ready=False, selected=None, gaps=[])
+        report = dict(ready=False, selected=None, gaps=[], checked=[])
         try:
             doc = self._load(scope, report, bind)
         except ValueError as exc:
