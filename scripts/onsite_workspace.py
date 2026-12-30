@@ -11,9 +11,9 @@ else:
     import ontology as o, onsite_meaning as memory, onsite_purpose as purpose, onsite_focus as focus
 
 if __package__:
-    from . import onsite_decision as decisions, onsite_field as field
+    from . import onsite_decision as decisions, onsite_field as field, onsite_assignment as dispatch
 else:
-    import onsite_decision as decisions, onsite_field as field
+    import onsite_decision as decisions, onsite_field as field, onsite_assignment as dispatch
 
 require = o.require
 MODE = 'workbench'
@@ -60,7 +60,7 @@ def prepare(book,pin,register,current,catalog):
     Give the independent reviewer only the sheet and original evidence.
     """
     memory._registered(book,pin,register,current)
-    require(book['work']['mode'] in (MODE,decisions.MODE,field.MODE),'use a commissioned workbench deployment')
+    require(book['work']['mode'] in (MODE,decisions.MODE,field.MODE,dispatch.MODE),'use a commissioned workbench deployment')
     validate(book)
     require(type(catalog) is dict and len(catalog)<=64 and set(catalog)=={r['entry'] for r in book['work']['routes']},
             'supply the approved subset of original workbench operations')
@@ -92,7 +92,7 @@ def commission(book,pin,register,current,catalog,review,*,archive=None):
         routes.append(dict(entry=row['entry'],operation=o.digest(catalog[row['entry']]),use=key,roles=row['roles'],months=row['months']))
     cert=deepcopy(dict(project=book['project'],decision=pin,meaning=current,source=o.digest(catalog),
                          evidence=o.digest(review),routes=routes))
-    if book['work']['mode']==field.MODE:
+    if book['work']['mode'] in (field.MODE,dispatch.MODE):
         cert['proof']=field.prove(book,pin,register,catalog,cert,archive)
     elif book['work']['mode']==decisions.MODE:
         cert['proof']=decisions.prove(book,pin,register,catalog,cert,archive)
@@ -102,7 +102,8 @@ def commission(book,pin,register,current,catalog,review,*,archive=None):
 
 
 def _origin(session,event,cert):
-    _fields(session,'project session epoch subject role month key turn question item enabled expires',
+    extra = ' assignment' if 'dispatchers' in cert.get('proof', {}) else ''
+    _fields(session,'project session epoch subject role month key turn question item enabled expires'+extra,
             'load the authenticated workbench turn')
     _current(session)
     require(all(_text(session[k]) for k in ('session','epoch','subject','role','month','turn'))
@@ -124,7 +125,7 @@ def _origin(session,event,cert):
     return routes[0]['use']
 
 
-def capture(cert,head,admission,session,event,reading):
+def capture(cert,head,admission,session,event,reading,*,assignment=None):
     """Before planning, save this receipt independently under the authenticated turn.
     Use explicit item=None for a free question. Missing selected events never become free.
     """
@@ -146,8 +147,13 @@ def capture(cert,head,admission,session,event,reading):
     else:
         require(_text(quote) and len(quote.strip())>=2 and any(ch.isalpha() for ch in quote)
                 and session['question'].count(quote)==1,'quote one original passage supporting the purpose')
+    extra = {}
+    if 'dispatchers' in cert.get('proof', {}):
+        extra.update(assigned=dispatch.assigned(cert,session,assignment,_current),assignment=o.digest(assignment))
+    else:
+        require(assignment is None, 'use assignment mode to verify an upstream dispatch')
     return dict(head=head,session=o.digest(session),event=o.digest(event),snapshot=admission['snapshot'],
-                use=use,reading=deepcopy(reading))
+                use=use,reading=deepcopy(reading),**extra)
 
 
 def provider(read_rule, read_workspace):
@@ -164,12 +170,13 @@ def provider(read_rule, read_workspace):
 
 def verify(book,rule,month,concept,observed=None):
     packet=rule.get('workspace')
-    _fields(packet,'certificate head session event receipt','reload the original workbench receipt and current sources')
+    linked = book['work']['mode'] == dispatch.MODE
+    _fields(packet,'certificate head session event receipt'+(' assignment' if linked else ''),'reload the original workbench receipt and current sources')
     require('origin_use' not in rule,'do not substitute a planner-selected legacy use')
     saved=packet['receipt']
     require(type(saved) is dict,'retrieve the saved pre-plan receipt')
     session=packet['session']
-    now=capture(packet['certificate'],packet['head'],rule['admission'],session,packet['event'],saved.get('reading'))
+    now=capture(packet['certificate'],packet['head'],rule['admission'],session,packet['event'],saved.get('reading'),assignment=packet.get('assignment'))
     require(o.digest(saved)==o.digest(now),'the source, session or deployment changed after intake')
     task=rule['task']
     require((session['turn'],session['subject'],session['question'],session['role'],session['month'])==
@@ -177,6 +184,14 @@ def verify(book,rule,month,concept,observed=None):
             and o.digest(session['key'])==o.digest(rule.get('key')),'reopen this question for the active subject and period')
     use=saved['use']
     register=rule['meanings']
+    require(linked == ('assigned' in now), 'reload the matching assignment certificate')
+    if linked and now['assigned'] is not None:
+        original = now['assigned']
+        require(original in register['uses'] and month not in register['retired'].get(original, []),
+                'renew the assigned purpose for this period')
+        require(use in (None, original), 'selected work differs from dispatch; reopen the assigned operation')
+        require(register['uses'][original]['concept'] == concept,
+                'compare the proposed purpose with the original dispatch')
     if use is not None:
         require(use in register['uses'] and month not in register['retired'].get(use,[]),
                 'the approved operation has been withdrawn for this month')
@@ -184,8 +199,8 @@ def verify(book,rule,month,concept,observed=None):
     read=saved['reading']
     effects=read['effects']
     require(len(effects)==len(book['work']['probes']),'refresh the current purpose scenarios')
-    strong=book['work']['mode'] in (decisions.MODE,field.MODE)
-    if book['work']['mode']==field.MODE:
+    strong=book['work']['mode'] in (decisions.MODE,field.MODE,dispatch.MODE)
+    if book['work']['mode'] in (field.MODE,dispatch.MODE):
         witness=packet['certificate'].get('proof',{}).get('execution')
         require(type(witness) is str and len(witness)==64,'recommission actual downstream execution')
     require(('proof' in packet['certificate'])==strong,'recommission the required original decisions')
@@ -210,6 +225,8 @@ def verify(book,rule,month,concept,observed=None):
         signal='distinct' if len(options)==1 else 'partial'
     result=dict(channel='entry' if use else 'free',operation=use,observation=signal,receipt=o.digest(saved))
 
+    if linked:
+        result['assigned'] = now['assigned']
     if strong:
         result['decision']=decisions.evaluate(book,rule,month,concept,options,overlap,observed)
     return result

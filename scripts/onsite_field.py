@@ -6,9 +6,9 @@ an atomic one-use confirmation store. No client-supplied record is authority.
 from copy import deepcopy
 
 if __package__:
-    from . import ontology as o, ontology_intent as intent, onsite_decision as decision
+    from . import ontology as o, ontology_intent as intent, onsite_decision as decision, onsite_assignment as assignment
 else:
-    import ontology as o, ontology_intent as intent, onsite_decision as decision
+    import ontology as o, ontology_intent as intent, onsite_decision as decision, onsite_assignment as assignment
 
 MODE = 'field'
 require = o.require
@@ -58,7 +58,11 @@ def prove(book, pin, register, catalog, certificate, archive):
     proof = decision.prove(book, pin, register, catalog, certificate,
                            {k: archive[k] for k in ('assets', 'batch', 'orders', 'record')})
     data = archive['dispatch']
-    decision._fields(data, 'groups entries')
+    linked = book['work']['mode'] == assignment.MODE
+    decision._fields(data, 'groups entries values' if linked else 'groups entries')
+    if linked:
+        assignment.check_values(book, data)
+        proof['dispatchers'] = assignment.sources(catalog)
     rows = data['entries']
     orders = {v['id']: v for v in archive['orders']}
     require(type(rows) is list and len(rows) == len(orders) > 0,
@@ -111,7 +115,9 @@ def prove(book, pin, register, catalog, certificate, archive):
 
 def _transition(old, replacement, admission):
     ws = _workspace()
-    decision._fields(old, 'certificate head session event receipt')
+    require(type(old) is dict, 'reload the selected work item')
+    linked = 'assignment' in old
+    decision._fields(old, 'certificate head session event receipt'+(' assignment' if linked else ''))
     decision._fields(replacement, 'session event')
     cert = old['certificate']
     receipt = old['receipt']
@@ -119,12 +125,17 @@ def _transition(old, replacement, admission):
             'execution' in cert['proof'] and type(receipt) is dict, 'reload the verified field receipt')
     prior = old['session']
     read = receipt.get('reading')
-    check = ws.capture(cert, old['head'], admission, prior, old['event'], read)
+    require(linked == ('dispatchers' in cert['proof']), 'reload the original assignment')
+    order = old.get('assignment')
+    check = ws.capture(cert, old['head'], admission, prior, old['event'], read, assignment=order)
     require(o.digest(check) == o.digest(receipt) and check['use'] is not None,
             'reload the active work item before changing it')
     current = replacement['session']
     event = replacement['event']
-    new = ws.capture(cert, old['head'], admission, current, event, read)
+    new = ws.capture(cert, old['head'], admission, current, event, read, assignment=order)
+    if linked:
+        require(prior['assignment'] == current['assignment'] and new['assigned'] in (None, new['use']),
+                'select an operation consistent with the original dispatch')
     require(new['use'] is not None and new['use'] != check['use'] and
             current['item'] != prior['item'] and current['turn'] != prior['turn'] and
             event['entry'] != old['event']['entry'],
@@ -133,7 +144,10 @@ def _transition(old, replacement, admission):
                 ('project','session','epoch','subject','role','month','key','question')),
             'identity, authorization, question or object changed; restart from current scope')
     token = o.digest([check, new, admission])
-    return token, dict(certificate=cert, head=old['head'], session=current, event=event, receipt=new)
+    packet = dict(certificate=cert, head=old['head'], session=current, event=event, receipt=new)
+    if linked:
+        packet['assignment'] = order
+    return token, packet
 
 
 def selection(old, replacement, admission):

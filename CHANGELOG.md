@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.0
+
+- Check customer examples against filter values and confirmed aliases before commissioning. Report missing, conflicting and out-of-scope terms without adding them automatically.
+- In assignment mode the workbench independently reloads the original dispatch and the selected work item. Hold conflicts and revoked work. Keep explicit free questions available.
+- Retain the verified assignment across authorized reselection. Existing field deployments and the query engine remain unchanged. Migration requires fresh evidence and commissioning.
+
 ## 0.34.0
 
 - Check customer grouping expressions against the proposed model before commissioning.
