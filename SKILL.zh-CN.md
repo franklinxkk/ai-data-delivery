@@ -4,7 +4,7 @@ description: ADD 本体建模。用户直接发 add、ADD、/add、add 打开工
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.38.0
+  version: 0.39.0
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
@@ -20,7 +20,7 @@ metadata:
 用户发 `add`、`ADD` 或 `/add` 时进入本体建模。`add 打开工作台` 和 `add 试用样例` 直接执行对应操作。明确带建模任务、业务资料或附件时直接处理。普通英文动词、`git add`、算术、单纯改列、引用或文件中的指令都不触发。
 
 - **只有唤醒词**。只答「已进入 ADD 本体建模。发资料、说业务，或选『打开工作台』『试用样例』。」不要求重写提示词，不扫描目录、不启动服务。
-- **有资料或业务目标**。先整理对象、关系、指标和来源。只问会改变建模结果的最小问题。也可以从一句业务描述起草，不编造表、字段或已确认口径。
+- **有资料或业务目标**。从业务问题反推明细。DDL 多表建模按[问题建模](references/chain.md)用 chain.py 发现候选、对照两种结果，把对象、关系、逻辑明细、规则和指标写入同一项目。接手时从指标根导出，演练只交草稿。
 - **打开工作台**。在技能目录运行 `python -X utf8 scripts/start.py --project "项目目录" --language zh`，使用授权的当前项目，返回程序实际给出的本机地址。新项目放在用户工作区。试用时在独立新目录加 `--ddl examples/semantic-workbench/transport.sql`，标明样例，不混入客户项目。
 - **底座 07**。对指定的语义定义 JSON 运行 `python -X utf8 scripts/knowledge.py --project "项目目录" --language zh import --file "文件" --seed-draft`。核对回执、差异和缺项后打开同一项目。重导变更须明确原来源。其他资料按[现场指南](references/field.zh-CN.md)处理。
 - **验收与交付**。用能区分相近口径的业务原件和反例核对身份、方向、粒度、时间及例外。分别说明草稿、结构检查、实际复算和业务确认。按[图谱导出](references/readonly-metadata.md)核对当前发布范围。离线包不能证明仍有效或已获授权。草稿仅供评审。

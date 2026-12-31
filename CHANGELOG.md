@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.39.0
+
+- Discover source fields from business questions and role hints. Keep candidate joins distinct from business evidence.
+- Capture a linked logical projection, business relationships, review cases and metrics in one project. Export per metric with its field dependencies. Exercises stay drafts.
+- Inferred assertions require a scoped decision with contrasting examples. Recheck prior unbound confirmations before publishing them.
+- 新增按业务问题找字段、用差异样例确认、从指标追到关系和原文的建模流程。旧推断重新交付前需核对单项决定。演练仅可导出草稿。
+
 ## 0.38.0
 
 - Add the `add` modeling shortcut and an optional separate WorkBuddy `/add` command. Retain the skill identity, permissions and advanced handoff guides.

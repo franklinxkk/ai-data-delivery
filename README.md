@@ -1,6 +1,8 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.38.0
+# AI Data Delivery · 0.39.0
+
+For multi-table DDL modeling use [question-led modeling](references/chain.md) and chain.py to discover leads, compare outcomes, bind objects, joins, logical rows, rules and metrics in one graph. Export by metric. Simulations stay drafts.
 
 **Start with `add`.** Attach a schema, a Platform 07 definition export or business notes. Review proposed objects, relationships and gaps against records that distinguish competing definitions.
 

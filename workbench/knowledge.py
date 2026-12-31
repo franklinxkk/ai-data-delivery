@@ -148,6 +148,8 @@ def preserve_conflict_decision(old, updated):
         return
     prior = old.get("properties", {})
     props = updated["properties"]
+    if prior.get("assertion_basis") == "model_inferred" and props.get("assertion_basis") != "model_inferred":
+        raise ValueError(f"{old['id']} 请保留原推断标记，并按本版定义核对后确认")
     history = props.get("conflict_resolutions", [])
     if not isinstance(history, list):
         raise ValueError("conflict_resolutions must be a list / 裁决记录必须为列表")
@@ -192,9 +194,20 @@ def normalize_asset(value, *, confirm=False):
         raise ValueError("属性内容必须是对象")
     if confirm and a["properties"].get("unresolved_conflicts"):
         raise ValueError("Resolve the competing claims before confirmation / 请先核对冲突的原文与范围并记录裁决")
-    if (confirm and a["properties"].get("assertion_basis") == "model_inferred" and
-            not any(isinstance(e, dict) and e.get("type") == "manual" and e.get("actor") and e.get("quote") for e in a["evidence"])):
-        raise ValueError("Inference requires an operator observation or a revised source-supported assertion / 请补充人工核对依据，或按原文修订推断")
+    if confirm:
+        from workbench.semantic_package import assertion_fingerprint, assertion_issue, PackageError
+        review = a["properties"].get("assertion_review")
+        # The editor can send the exact reviewed claim instead of a precomputed
+        # fingerprint. Do not bind a bare decision to whatever is being saved.
+        if isinstance(review, dict) and "claim" in review:
+            claim = review.pop("claim")
+            if "claim_sha256" in review or not isinstance(claim, dict):
+                raise ValueError("请只提供核对过的完整主张或其指纹")
+            review["claim_sha256"] = assertion_fingerprint(claim)
+        problem = assertion_issue(a)
+        if problem:
+            raise PackageError(problem["code"], problem["message"], asset_id=a["id"],
+                               next_step=problem["next_step"], claim_sha256=problem["claim_sha256"])
     a["status"] = "confirmed" if confirm else a.get("status", "draft")
     if a["status"] not in STATES:
         raise ValueError("未知知识状态")
@@ -550,8 +563,12 @@ class KnowledgeService:
 
     @staticmethod
     def problems(sem, know):
+        from workbench.semantic_package import assertion_issue
         result = []
         for a in sem["assets"]:
+            if a["status"] == "confirmed" and (issue := assertion_issue(a)):
+                result.append({"id": "assertion_" + a["id"], "kind": "confirm_inference", "asset_id": a["id"],
+                               "message": issue["message"], "next": issue["next_step"]})
             if a["status"] == "needs_review":
                 result.append({"id": "review_" + a["id"], "kind": "source_changed", "asset_id": a["id"],
                                "message": f"{a['name']} 的依据已变化，请查看来源差异并复核"})
@@ -996,6 +1013,8 @@ class KnowledgeService:
                     check_evidence(a["evidence"], know["sources"], required=True)
                     if any(e.get("type") == "manual" for e in a["evidence"]):
                         raise ValueError("宿主候选不得伪造操作者声明，请引用材料；人工声明从编辑入口提交")
+                    if "assertion_review" in a["properties"]:
+                        raise ValueError("候选不得预填人工采纳决定，请在审核时按单项提交")
                     candidate["asset"] = a
                     candidate["target_id"] = candidate.get("target_id") or a["id"]
                     if a["id"] != candidate["target_id"]:

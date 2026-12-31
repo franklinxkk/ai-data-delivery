@@ -531,10 +531,47 @@ window.KnowledgeWorkbench = (() => {
     mixed:['多种依据','Mixed'],unattributed:['待补依据','Unattributed']
   };
   function originLabel(a){const key=S.evidence_origins?.[a.id] || (a.properties?.assertion_basis==='model_inferred'?'model_inferred':'unattributed');return say(...(origins[key]||origins.unattributed));}
+  function keepReviewDraft(form,asset){
+    const fields=form?.querySelectorAll('[data-assert]');
+    if(!fields?.length)return;
+    const prior=asset.properties.assertion_review;
+    const next={decision:'defer'};
+    fields.forEach(el=>{next[el.dataset.assert]=el.value.trim()});
+    if(Object.keys(next).some(k=>k!=='decision'&&next[k]!==String(prior?.[k]||'').trim()))
+      asset.properties.assertion_review=next;
+  }
+  function bindAssertion(form,asset){
+    const confirm=form?.querySelector('[data-accept-assertion]');
+    if(!confirm)return asset;
+    const review={decision:'accept'};
+    form.querySelectorAll('[data-assert]').forEach(el=>{review[el.dataset.assert]=el.value.trim()});
+    if(!confirm.checked){
+      if(Object.keys(review).some(k=>k!=='decision'&&review[k]!==String(asset.properties.assertion_review?.[k]||'').trim()))
+        throw Error(say('核对内容已变更，请明确采纳当前定义或先保存草稿。','Review changed. Accept the current definition or save a draft.'));
+      return asset;
+    }
+    asset.evidence=asset.evidence||[];
+    if(!asset.evidence.some(e=>e.type==='manual'&&e.actor===review.actor&&e.quote===review.quote))
+      asset.evidence.push({type:'manual',actor:review.actor,quote:review.quote});
+    // Capture the exact claim shown to the reviewer. Persist only the server's fingerprint.
+    const claim=copy(asset);
+    delete claim.properties.assertion_review;
+    asset.properties.assertion_review={...review,claim};
+    return asset;
+  }
   function reviewFields(p){
     const conflicts=p.unresolved_conflicts;
     const hasConflicts=Array.isArray(conflicts)?conflicts.length>0:!!conflicts;
-    const inferred=`<details class="kw-form-section" ${p.assertion_basis==='model_inferred'?'open':''}><summary>${say('需要验证的推测','Assumptions to check')}</summary><label>${say('这项判断的来源','Basis for this statement')}<select data-field="properties.assertion_basis">${options([['',say('来自原文或人员说明','Document or explanation')],['model_inferred',say('由 Agent 推测，仍需核对','Agent suggestion, pending review')]],p.assertion_basis||'',null)}</select></label></details>`;
+    const pending=p.assertion_basis==='model_inferred',review=p.assertion_review||{};
+    const example=(key,zh,en)=>`<label>${say(zh,en)}<textarea data-assert="${key}">${esc(review[key]||'')}</textarea></label>`;
+    const inferred=`<details class="kw-form-section" ${pending?'open':''}><summary>${say('核对推断','Review an inference')}</summary>
+      <label>${say('这项判断的来源','Basis for this statement')}<select data-field="properties.assertion_basis" ${pending?'disabled':''}>${options([['',say('来自原文或人员说明','Document or explanation')],['model_inferred',say('由 Agent 推测','Agent suggestion')]],p.assertion_basis||'',null)}</select></label>
+      ${pending?`<p class="privacy">${say('仅确认本项定义和适用范围。只确认了部分内容时，先缩小定义，或保留草稿。','Review only this definition and scope. Narrow a partial decision or keep it in draft.')}</p>
+        ${example('actor','确认人','Decision maker')}${example('quote','确认原话','Exact statement')}
+        ${example('applies','哪一笔适用？','One case that fits')}${example('excludes','哪一笔不适用？','One case that does not fit')}
+        <label><input type="checkbox" data-accept-assertion> ${say('已核对正反例，采纳本项当前定义和范围','I checked both cases and accept this definition and scope')}</label>`:
+        `<p class="privacy">${say('推断请先存为草稿，核对后再确认。','Save inferences as drafts first, then review the decision.')}</p>`}
+      </details>`;
     if(!hasConflicts)return inferred;
     return `<fieldset><legend>${say('材料里的说法不一致','Sources disagree')}</legend>${claimList(conflicts)}<label>${say('采用哪种说法？写明适用范围和理由','Which wording applies? Record its scope and your reason')}<textarea data-conflict-decision></textarea></label></fieldset>`+inferred;
   }
@@ -721,8 +758,8 @@ window.KnowledgeWorkbench = (() => {
         if(!quote||!r.fragment.text.includes(quote)){const input=$('#kw-cite-quote');input.closest('details').open=true;input.focus();throw Error(say('请从选中的段落复制一段连续原文。','Copy a continuous quotation from the selected passage.'));}
         changed.evidence=[...(changed.evidence||[]),{source_id:r.source.id,revision:r.revision.revision,extraction_id:r.extraction_id,fragment_id:r.fragment.id,quote}];}
       const declaration=$('#kw-manual-evidence').value.trim();
-      if(confirmed&&!changed.evidence?.length&&!declaration){const area=S.sources.length?$('#kw-cite-source'):$('#kw-manual-evidence');area.closest('details').open=true;area.focus();throw Error(say('要标为已确认，请引用原文或写下业务人员的说明。也可以先保存草稿。','To confirm, quote a document or record an explanation. You can also save a draft.'));}
-      if(declaration)changed.evidence=[...(changed.evidence||[]),{type:'manual',quote:declaration,actor:'local'}];const saved=await transact('edit:'+draftKey,'edit',{asset:changed,confirm:confirmed},d.baseRevision);G.selected=saved.asset_id||changed.id||null;
+      if(confirmed&&!changed.evidence?.length&&!declaration&&!form.querySelector('[data-accept-assertion]')?.checked){const area=S.sources.length?$('#kw-cite-source'):$('#kw-manual-evidence');area.closest('details').open=true;area.focus();throw Error(say('要标为已确认，请引用原文或写下业务人员的说明。也可以先保存草稿。','To confirm, quote a document or record an explanation. You can also save a draft.'));}
+      if(declaration)changed.evidence=[...(changed.evidence||[]),{type:'manual',quote:declaration,actor:'local'}];if(confirmed)bindAssertion(form,changed);else keepReviewDraft(form,changed);const saved=await transact('edit:'+draftKey,'edit',{asset:changed,confirm:confirmed},d.baseRevision);G.selected=saved.asset_id||changed.id||null;
       if(G.selected&&activePage==='graph')locate(G.selected);
       assetDrafts.delete(draftKey);if(activePage==='graph'){drawGraph();drawInspector();}C.notify(confirmed?tr('知识已保存并确认'):tr('草稿已保存'));},{confirmLabel:tr('保存并确认'),draft:true,assetOriginal:original});dialog.assetDraftKey=draftKey;
     const fields=$('#kw-asset-fields');previewRelation(fields);
@@ -802,7 +839,7 @@ window.KnowledgeWorkbench = (() => {
     if(a==='copy-relation-hints'){const input=b.closest('.kw-task').querySelector('textarea');try{await navigator.clipboard.writeText(input.value);C.notify(say('已复制关系核对指令','Relationship review prompt copied'));}catch(_){input.select();C.notify(say('已选中指令，请按 Ctrl+C 复制','Prompt selected. Press Ctrl+C to copy.'));}return;}
     if(a==='cancel-task'||a==='resume'){await transact('task:'+id,'task',{batch_id:id,action:a==='resume'?'resume':'cancel'});C.notify(a==='resume'?tr('任务已恢复，可继续剩余范围'):tr('任务已取消，已返回候选仍保留'));return;}
     if(a==='batch-review'){reviewPageIndex=0;reviewBatch=id;reviewFilter='all';return C.go('review');}
-    if(a==='review-action'){const g=byId('groups',id),el=b.closest('[data-group]'),d=groupDraft(g);d.assets=g.candidates.map((c,i)=>readAsset(el.querySelector(`[data-candidate="${i}"]`),d.assets[i]));d.reason=el.querySelector('[data-group-reason]').value;await transact('group:'+id,'review',{group_id:id,action:b.dataset.mode,reason:d.reason,assets:d.assets});drafts.delete(id);C.notify(tr('本组处置已保存'));return;}
+    if(a==='review-action'){const g=byId('groups',id),el=b.closest('[data-group]'),d=groupDraft(g);d.assets=g.candidates.map((c,i)=>{const f=el.querySelector(`[data-candidate="${i}"]`);const item=readAsset(f,d.assets[i]);return b.dataset.mode==='accept'?bindAssertion(f,item):item;});d.reason=el.querySelector('[data-group-reason]').value;await transact('group:'+id,'review',{group_id:id,action:b.dataset.mode,reason:d.reason,assets:d.assets});drafts.delete(id);C.notify(tr('本组处置已保存'));return;}
     if(a==='locate-change'){locate(id);return;}
     if(a==='select'){selectGraphAsset(id);return;}
     if(a==='view'){drag=null;G.view=b.dataset.view;G.limit=80;G.focus=null;connection=null;saveView();rerender();return;}
@@ -838,8 +875,8 @@ window.KnowledgeWorkbench = (() => {
     if(a==='dialog-rebase'){dialog.baseRevision=S.revision;if(assetDrafts.has(dialog.assetDraftKey))assetDrafts.get(dialog.assetDraftKey).baseRevision=S.revision;dialog.conflict=false;$('#kw-conflict').innerHTML=tr('<p class="privacy">已按当前修订继续；提交时仍会重检。</p>');return;}
   }
   function retireDialog(id){const a=asset(id);openDialog((a.status==='draft'?tr('删除或停用 '):tr('停用 '))+a.name,tr`<p>系统会检查所有引用，包含当前图上隐藏的知识。</p><label>处理方式<select id="kw-retire-mode">${options([['retire',tr('停用并保留历史')],...(a.status==='draft'?[['delete',tr('删除未引用、未发布的草稿')]]:[])],'retire',null)}</select></label><label>原因<textarea id="kw-retire-reason"></textarea></label>`,async(_,d)=>{await transact('retire:'+id,'retire',{asset_id:id,reason:$('#kw-retire-reason').value,action:$('#kw-retire-mode').value},d.baseRevision);C.notify(tr('处理已保存'));},{confirmLabel:tr('确认处理'),assetOriginal:a});}
-  function identityDialog(id){const a=asset(id);openDialog(tr('核对身份：')+a.name,tr`<p>先选另一对象并比较定义。合并会更新引用；保持分离会保存两者不同的理由。</p><label>另一项知识<select id="kw-identity-target">${options(S.assets.filter(x=>x.id!==id&&x.kind===a.kind&&x.status!=='retired').map(x=>[x.id,`${x.name} · ${x.domain}`]),'')}</select></label><div id="kw-identity-comparison"></div><label>处理方式<select id="kw-identity-mode">${options([['separate',tr('保持分离')],['merge',tr('合并到当前对象（保留当前 ID）')]],'separate',null)}</select></label><details id="kw-merged-fields" hidden open><summary>合并后的完整定义（逐项核对）</summary>${assetFields(a)}</details><label>判断理由<textarea id="kw-identity-reason"></textarea></label>`,async(_,d)=>{const other=$('#kw-identity-target').value,reason=$('#kw-identity-reason').value;if(!other)throw Error(tr('请选择另一项知识'));if(!reason.trim())throw Error(tr('请说明身份判断的理由'));if($('#kw-identity-mode').value==='separate')await transact('identity:'+id,'separate',{left_id:id,right_id:other,reason},d.baseRevision);else {const otherAsset=asset(other),resolved=readAsset($('#kw-merged-fields'),a);resolved.aliases=[...new Set([...(resolved.aliases||[]),otherAsset.name,...(otherAsset.aliases||[])])];resolved.evidence=[...(a.evidence||[]),...(otherAsset.evidence||[])];await transact('identity:'+id,'merge',{survivor_id:id,merged_id:other,resolved_asset:resolved,reason},d.baseRevision);}C.notify(tr('身份判断已保存'));},{confirmLabel:tr('保存身份判断'),assetOriginal:a});}
-  function sourceReviewDialog(id){const a=asset(id);openDialog(tr('复核来源：')+a.name,tr`<h3>原定义</h3><p>${esc(a.definition)}</p>${evidenceHtml(a.evidence)}<h3>来源的新修订</h3>${[...new Map((a.evidence||[]).filter(e=>e.source_id).map(e=>[e.source_id,e])).values()].map(e=>{const s=byId('sources',e.source_id),r=s?.revisions?.find(v=>v.revision===s.current_revision);return tr`<details open><summary>${esc(sourceLabel(s?.id||e.source_id))} · 修订 ${esc(r?.revision)}</summary>${(r?.parsed?.fragments||[]).map(f=>`<label class="kw-source-choice"><input type="checkbox" data-new-evidence="${esc(JSON.stringify({source_id:s.id,revision:r.revision,extraction_id:r.current_extraction,fragment_id:f.id,quote:f.text}))}"><b>${esc(fmt(f.location))}</b><blockquote>${esc(f.text)}</blockquote></label>`).join('')}</details>`;}).join('')}<label>复核决定<select id="kw-source-action">${options([['retain',tr('原定义仍适用，保留原依据')],['adopt',tr('采用来源修订并调整定义')]],'retain',null)}</select></label><div id="kw-source-asset" hidden>${assetFields(a)}</div><label>复核理由<textarea id="kw-source-reason" placeholder="说明原定义为何仍适用，或本次采用了什么变化。"></textarea></label>`,async(_,d)=>{const action=$('#kw-source-action').value,reason=$('#kw-source-reason').value,changed=readAsset($('#kw-source-asset'),a);if(!reason.trim())throw Error(tr('请填写复核理由'));if(action==='adopt'){const selected=[...$('#kw-dialog').querySelectorAll('[data-new-evidence]:checked')].map(x=>JSON.parse(x.dataset.newEvidence));if(!selected.length)throw Error(tr('采用修订时，请勾选本次定义实际使用的新原文片段'));const selectedSources=new Set(selected.map(e=>e.source_id));changed.evidence=[...(a.evidence||[]).filter(e=>!e.source_id||(!selectedSources.has(e.source_id)&&e.revision===byId('sources',e.source_id)?.current_revision)),...selected];}await transact('source-review:'+id,'review-source',{asset_id:id,action,reason,...(action==='adopt'?{asset:changed}:{})},d.baseRevision);C.notify(tr('来源复核已保存'));},{confirmLabel:tr('保存复核结论'),assetOriginal:a});}
+  function identityDialog(id){const a=asset(id);openDialog(tr('核对身份：')+a.name,tr`<p>先选另一对象并比较定义。合并会更新引用；保持分离会保存两者不同的理由。</p><label>另一项知识<select id="kw-identity-target">${options(S.assets.filter(x=>x.id!==id&&x.kind===a.kind&&x.status!=='retired').map(x=>[x.id,`${x.name} · ${x.domain}`]),'')}</select></label><div id="kw-identity-comparison"></div><label>处理方式<select id="kw-identity-mode">${options([['separate',tr('保持分离')],['merge',tr('合并到当前对象（保留当前 ID）')]],'separate',null)}</select></label><details id="kw-merged-fields" hidden open><summary>合并后的完整定义（逐项核对）</summary>${assetFields(a)}</details><label>判断理由<textarea id="kw-identity-reason"></textarea></label>`,async(_,d)=>{const other=$('#kw-identity-target').value,reason=$('#kw-identity-reason').value;if(!other)throw Error(tr('请选择另一项知识'));if(!reason.trim())throw Error(tr('请说明身份判断的理由'));if($('#kw-identity-mode').value==='separate')await transact('identity:'+id,'separate',{left_id:id,right_id:other,reason},d.baseRevision);else {const otherAsset=asset(other),resolved=readAsset($('#kw-merged-fields'),a);resolved.aliases=[...new Set([...(resolved.aliases||[]),otherAsset.name,...(otherAsset.aliases||[])])];resolved.evidence=[...(a.evidence||[]),...(otherAsset.evidence||[])];bindAssertion($('#kw-merged-fields'),resolved);await transact('identity:'+id,'merge',{survivor_id:id,merged_id:other,resolved_asset:resolved,reason},d.baseRevision);}C.notify(tr('身份判断已保存'));},{confirmLabel:tr('保存身份判断'),assetOriginal:a});}
+  function sourceReviewDialog(id){const a=asset(id);openDialog(tr('复核来源：')+a.name,tr`<h3>原定义</h3><p>${esc(a.definition)}</p>${evidenceHtml(a.evidence)}<h3>来源的新修订</h3>${[...new Map((a.evidence||[]).filter(e=>e.source_id).map(e=>[e.source_id,e])).values()].map(e=>{const s=byId('sources',e.source_id),r=s?.revisions?.find(v=>v.revision===s.current_revision);return tr`<details open><summary>${esc(sourceLabel(s?.id||e.source_id))} · 修订 ${esc(r?.revision)}</summary>${(r?.parsed?.fragments||[]).map(f=>`<label class="kw-source-choice"><input type="checkbox" data-new-evidence="${esc(JSON.stringify({source_id:s.id,revision:r.revision,extraction_id:r.current_extraction,fragment_id:f.id,quote:f.text}))}"><b>${esc(fmt(f.location))}</b><blockquote>${esc(f.text)}</blockquote></label>`).join('')}</details>`;}).join('')}<label>复核决定<select id="kw-source-action">${options([['retain',tr('原定义仍适用，保留原依据')],['adopt',tr('采用来源修订并调整定义')]],'retain',null)}</select></label><div id="kw-source-asset" hidden>${assetFields(a)}</div><label>复核理由<textarea id="kw-source-reason" placeholder="说明原定义为何仍适用，或本次采用了什么变化。"></textarea></label>`,async(_,d)=>{const action=$('#kw-source-action').value,reason=$('#kw-source-reason').value,changed=readAsset($('#kw-source-asset'),a);if(!reason.trim())throw Error(tr('请填写复核理由'));if(action==='adopt'){const selected=[...$('#kw-dialog').querySelectorAll('[data-new-evidence]:checked')].map(x=>JSON.parse(x.dataset.newEvidence));if(!selected.length)throw Error(tr('采用修订时，请勾选本次定义实际使用的新原文片段'));const selectedSources=new Set(selected.map(e=>e.source_id));changed.evidence=[...(a.evidence||[]).filter(e=>!e.source_id||(!selectedSources.has(e.source_id)&&e.revision===byId('sources',e.source_id)?.current_revision)),...selected];}if(action==='adopt')bindAssertion($('#kw-source-asset'),changed);await transact('source-review:'+id,'review-source',{asset_id:id,action,reason,...(action==='adopt'?{asset:changed}:{})},d.baseRevision);C.notify(tr('来源复核已保存'));},{confirmLabel:tr('保存复核结论'),assetOriginal:a});}
 
   document.addEventListener('toggle',e=>{if(!e.target.open)return;if(e.target.matches('.kw-candidate'))hydrateCandidate(e.target);if(e.target.matches('[data-ref-pool]'))renderReferences(e.target);},true);
   document.addEventListener('click',async e=>{const b=e.target.closest('[data-kw]');if(!b)return;try{b.disabled=true;await act(b);}catch(err){const target=b.closest('[data-group]')?.querySelector('.kw-group-error')||(['import-text','import-files'].includes(b.dataset.kw)?$('#kw-import-error'):b.dataset.kw==='publish'?$('#kw-publish-error'):$('#kw-dialog[open] #kw-dialog-error'));if(target){target.textContent=err.message;const issues=err.details?.details?.issues||err.details?.issues;if(issues?.length)target.insertAdjacentHTML('beforeend',issuesHtml(issues));}else C.notify(err.message);}finally{b.disabled=false;}});
@@ -847,6 +884,10 @@ window.KnowledgeWorkbench = (() => {
     if(el.matches('[data-table-field-search]')){const holder=el.closest('[data-table-fields]');holder.dataset.limit='12';displayTableFields(holder,asset(G.selected));return;}
 
     const fields=el.closest('[data-candidate],#kw-asset-fields,#kw-source-asset,#kw-merged-fields');
+    if(fields&&!el.matches('[data-accept-assertion], [data-end-search], .kw-option-search')){
+      const approval=fields.querySelector('[data-accept-assertion]');
+      if(approval)approval.checked=false;
+    }
     if(fields&&el.matches('[data-end-search]'))updateEnds(fields);
     if(fields&&el.matches('[data-field=from],[data-field=to],[data-field=predicate]'))previewRelation(fields);
     if(dialog?.assetDraftKey!==undefined&&el.closest('#kw-form'))assetDrafts.set(dialog.assetDraftKey,{asset:readAsset($('#kw-asset-fields'),dialog.assetOriginal,false),declaration:$('#kw-manual-evidence').value,baseRevision:dialog.baseRevision});if(el.dataset.import){importDraft[el.dataset.import]=el.type==='checkbox'?el.checked:el.value;}

@@ -364,6 +364,13 @@ class KnowledgeCliTests(unittest.TestCase):
         rev = str(initial["revision"])
         self.assertIn("operator observation", self.run_cli("--revision", rev, "edit", "--file", path, "--confirm", code=2)["error"])
         item["evidence"] = [{"type": "manual", "actor": "Lab A director", "quote": "Assignment names the current custodian in Lab A."}]
+        self.assertIn("operator observation", self.run_cli("--revision", rev, "edit", "--file",
+                      self.write("inference.json", item), "--confirm", code=2)["error"])
+        from workbench.semantic_package import assertion_fingerprint
+        item["properties"]["assertion_review"] = {
+            "decision": "accept", "claim_sha256": assertion_fingerprint(item),
+            "actor": "Lab A director", "quote": item["evidence"][0]["quote"],
+            "applies": "An active assignment in Lab A", "excludes": "An expired assignment in Lab A"}
         self.run_cli("--revision", rev, "edit", "--file", self.write("inference.json", item), "--confirm")
 
     def test_edit_is_draft_by_default_and_confirmation_is_validated(self):

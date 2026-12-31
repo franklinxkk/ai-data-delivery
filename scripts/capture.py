@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from workbench.authoring_inspect import inspect_model
 from workbench.citation import check_object, locate, text
 from workbench.knowledge import KnowledgeService, containers
-from workbench.semantic_package import PackageError
+from workbench.semantic_package import PackageError, assertion_fingerprint
 from workbench.store import Conflict, Store
 
 
@@ -148,13 +148,19 @@ class Preview:
         sem, know = containers(self.document)
         inspection = inspect_model(sem["assets"], know["sources"], asset_ids=result["asset_ids"])
         from workbench.replay import applicable, context_boundaries
-        contexts = {}
+        contexts, claims = {}, {}
+        selected = set(result["asset_ids"])
         for asset in sem["assets"]:
-            if asset["kind"] == "metric" and asset["id"] in result["asset_ids"]:
+            if asset["id"] not in selected:
+                continue
+            if asset["properties"].get("assertion_basis") == "model_inferred":
+                claims[asset["id"]] = assertion_fingerprint(asset)
+            if asset["kind"] == "metric":
                 notes = context_boundaries(applicable(sem, asset["id"]))
                 if any(notes.values()):
                     contexts[asset["id"]] = notes
         return {"revision": req["revision"], "asset_ids": result["asset_ids"], "inspection": inspection,
+                **({"claim_sha256": claims} if claims else {}),
                 **({"metric_context": contexts} if contexts else {}),
                 **({"replay_checks": result["replay_checks"]} if result.get("replay_checks") else {}),
                 "would_affect": result.get("change_impact", {}).get("impacted_questions", [])}

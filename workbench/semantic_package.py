@@ -417,7 +417,8 @@ def _metric_evidence_issues(assets):
 
 
 def _semantic_issues(index, redirects):
-    issues, hierarchy = [], set()
+    from workbench.chain import chain_issues
+    issues, hierarchy = chain_issues(index), set()
     allowed = ENDPOINT_KINDS
     for asset in index.values():
         aid = asset["id"]
@@ -473,6 +474,55 @@ def _semantic_issues(index, redirects):
     return issues
 
 
+def assertion_fingerprint(asset):
+    """Bind one business claim, not a file, a mutable review state or an executable."""
+    claim = {key: asset.get(key, "") for key in ("id", "kind", "name", "definition", "domain", "scope",
+             "from", "to", "predicate", "relation_type", "effective_from", "effective_to")}
+    for key in ("aliases", "refs"):
+        claim[key] = sorted(_strings(asset.get(key, []), key))
+    props = asset.get("properties", {})
+    if not isinstance(props, dict) or not isinstance(asset.get("evidence", []), list):
+        raise PackageError("INVALID_MODEL", "核对对象的属性或依据格式无效")
+    claim["properties"] = {k: v for k, v in props.items() if k not in ("assertion_review", "execution")}
+    # Pin the evidence actually reviewed, excluding generated timestamps.
+    claim["sources"] = [{k: e.get(k) for k in ("source_id", "revision", "fragment_id", "actor", "quote")}
+                        for e in asset.get("evidence", []) if isinstance(e, dict)]
+    return _sha(_json(claim))
+
+
+def assertion_issue(asset):
+    """Review evidence is an attributable choice, never a proof of authority or truth."""
+    props = asset.get("properties", {})
+    if props.get("assertion_basis") != "model_inferred" and "assertion_review" not in props:
+        return None
+    review = props.get("assertion_review")
+    if props.get("assertion_basis") != "model_inferred":
+        reason = "不能移除原推断标记"
+    elif props.get("knowledge_gaps"):
+        reason = "仍有影响判断的缺口，请先逐项核对并修订"
+    elif not isinstance(review, dict) or review.get("decision") != "accept":
+        reason = "该主张缺明确采纳决定，部分认可、退回和未决请保留草稿"
+    elif set(review) - {"claim_sha256", "actor", "quote", "decision", "applies", "excludes"}:
+        reason = "核对记录含未知字段，请按单项核对格式提交"
+    elif any(not isinstance(review.get(k), str) or not review[k].strip()
+             for k in ("actor", "quote", "applies", "excludes")):
+        reason = "请记录确认人、原话、适用和不适用的两笔例子"
+    elif _normalized_text(review["applies"]) == _normalized_text(review["excludes"]):
+        reason = "两笔例子相同，请给出能区分适用边界的事实"
+    elif not any(isinstance(e, dict) and e.get("type") == "manual" and
+                 e.get("actor") == review["actor"] and e.get("quote") == review["quote"]
+                 for e in asset.get("evidence", [])):
+        reason = "本对象没有对应确认人和原话的人工声明"
+    elif review.get("claim_sha256") != assertion_fingerprint(asset):
+        reason = "决定未绑定本版主张，请按当前范围、定义、关系及原文重新核对"
+    else:
+        return None
+    return {"asset_id": asset["id"], "asset_name": asset["name"], "code": "ASSERTION_REVIEW_REQUIRED",
+            "message": f"{asset['id']} requires a scoped operator observation / {reason}",
+            "next_step": "在工作台核对单项推断，或按 references/capture.md 核对后重新确认",
+            "claim_sha256": assertion_fingerprint(asset)}
+
+
 def validate_semantic_assets(assets, redirects=None, *, include_execution=False, sources=None, previous=None,
                              reasserted=()):
     """Common authoring/consumer checks. Confirmed content requires typed fields."""
@@ -483,8 +533,15 @@ def validate_semantic_assets(assets, redirects=None, *, include_execution=False,
     issues += _semantic_issues(index, redirect_map)
     if previous is not None:
         before = {a["id"]:a for a in previous[0]}
+        for aid in index.keys() & before.keys():
+            if (before[aid].get("properties", {}).get("chain_id")
+                    and before[aid]["properties"]["chain_id"] != index[aid].get("properties", {}).get("chain_id")):
+                issues.append(dict(code="CHAIN_LOST", asset_id=aid, message="请在原业务链中更正，不能删除或替换链标识"))
         levels = ("declared","document","original")
         for aid in index.keys() & before.keys():
+            if (before[aid].get("properties", {}).get("assertion_basis") == "model_inferred"
+                    and index[aid].get("properties", {}).get("assertion_basis") != "model_inferred"):
+                raise PackageError("EVIDENCE_DOWNGRADE", f"{aid} 请保留原推断标记，按当前业务范围单独核对")
             old = before[aid].get("properties",{}).get("evidence_requirement","declared")
             new = index[aid].get("properties",{}).get("evidence_requirement","declared")
             if old in levels and new in levels and levels.index(new)<levels.index(old):
@@ -492,7 +549,8 @@ def validate_semantic_assets(assets, redirects=None, *, include_execution=False,
     def confirmed_issues(graph, redirects, source_records):
         confirmed = {aid for aid, asset in graph.items() if asset["status"] == "confirmed"}
         return _blocking(physical_fk_issues(graph, redirects, _source_index(source_records), selected=confirmed)
-                         + _metric_evidence_issues(graph.values()) + _evidence_policy(graph[k] for k in sorted(confirmed)))
+                         + _metric_evidence_issues(graph.values()) + _evidence_policy(graph[k] for k in sorted(confirmed))
+                         + [issue for k in sorted(confirmed) if (issue := assertion_issue(graph[k]))])
 
     confirmed_problems = confirmed_issues(index, redirect_map, sources or [])
     if confirmed_problems and previous is not None:
@@ -734,7 +792,8 @@ def _selected_sources(source_index, needed):
 
 def _readiness_issues(assets):
     """Retain the actual review cause, rather than labelling every gap unconfirmed."""
-    issues = []
+    from workbench.chain import stale_chain_maps
+    issues = stale_chain_maps(assets)
     for asset in assets:
         common = {"asset_id": asset["id"], "asset_name": asset["name"]}
         if asset["status"] != "confirmed":
@@ -796,6 +855,7 @@ def _prepare(assets, sources, *, project_id, revision, asset_ids=None, draft=Fal
     issues += _metric_evidence_issues(chosen)
     issues += physical_fk_issues(index, redirect_map, source_index, selected=selected)
     issues += _readiness_issues(chosen)
+    issues += [issue for a in chosen if a["status"] == "confirmed" and (issue := assertion_issue(a))]
     if _blocking(issues) and not draft:
         raise PackageError("NOT_PUBLISHABLE", "所选范围尚不能确认发布；请处理具体缺口或导出草稿", issues=issues)
     model = {"schema_version": SCHEMA, "assets": chosen, "redirects": retained_redirects}
@@ -1175,10 +1235,22 @@ class SemanticPackage:
         if not include_execution and any("execution" in a.get("properties", {}) for a in self.index.values()):
             raise PackageError("PACKAGE_CORRUPT", "包声明未含执行内容，但实际包含 execution 块")
         self.control_record = _decode(entries["query_control.json"], "query_control.json") if "query_control.json" in entries else None
+        # Older honest snapshots may carry only a manual quote. Check their original
+        # integrity first, then restrict the affected scope without rewriting history.
+        extra = [issue for a in self.index.values() if a["status"] == "confirmed" and (issue := assertion_issue(a))]
         if self.control_record is not None:
             from workbench.query_control import derive_control
-            if _json(self.control_record) != _json(derive_control(self)):
+            stored = _json(self.control_record)
+            legacy = bool(extra) and stored == _json(derive_control(self))
+        self.actual_issues.extend(extra)
+        if self.control_record is not None:
+            current = derive_control(self)
+            if not legacy and stored != _json(current):
                 raise PackageError("CONTROL_BINDING_MISMATCH", "Control differs from canonical model/task; regenerate it / 控制单与语义或问题不一致，请重新生成")
+            if legacy and stored != _json(current):
+                current["stored_control_sha256"] = self.control_record["control_sha256"]
+                _rehash_control_projection(current)
+                self.control_record = current
 
     def control(self, *, scenario_id=None, expected_snapshot=None):
         if self.control_record is None:
@@ -1580,7 +1652,7 @@ class SemanticPackage:
                 asset["evidence"] = [_evidence_summary(item) if isinstance(item, dict) else None
                                      for item in asset.get("evidence", [])]
                 props = asset.get("properties", {})
-                for key in ("unresolved_conflicts", "conflict_resolutions"):
+                for key in ("unresolved_conflicts", "conflict_resolutions", "assertion_review"):
                     if key in props:
                         props[key] = _evidence_summary(props[key])
         return self._result("ok" if request_complete else "incomplete",

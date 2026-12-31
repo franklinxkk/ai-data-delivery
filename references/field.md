@@ -1,3 +1,5 @@
+For multi-table DDL modeling use [question-led modeling](chain.md) and chain.py to discover leads, compare outcomes, bind objects, joins, logical rows, rules and metrics in one graph. Export by metric. Simulations stay drafts.
+
 ## Field decisions that survive a handoff
 
 - For one question, use the shortest adequate answer. For repeat use, capture the smallest useful model from actual evidence with [capture](capture.md). Trace business objects, directed roles, rules and field mappings back to original quotes. Confirm only authorized claims. Test at least one path from the recipient's exported roots.

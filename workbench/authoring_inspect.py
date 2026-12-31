@@ -6,7 +6,8 @@ They never add dependencies, infer a join, confirm knowledge or execute SQL.
 from collections import Counter
 import copy
 
-from workbench.semantic_package import PackageError, _closure, count_grain_review, project_dependencies
+from workbench.semantic_package import (PackageError, _closure, assertion_fingerprint, assertion_issue,
+                                        count_grain_review, project_dependencies)
 
 
 def evidence_origin(asset, sources):
@@ -57,6 +58,8 @@ def modeling_guidance(stage, assets, knowledge, event, result):
             if a["status"] == "needs_review" or (a["status"] == "draft" and evidence_origin(a, formats) == "model_inferred"):
                 issue = {"kind": "source_changed" if a["status"] == "needs_review" else "confirm_inference",
                          "asset_id": a["id"], "asset_name": a["name"]}
+                if issue["kind"] == "confirm_inference":
+                    issue["claim_sha256"] = assertion_fingerprint(a)
                 focus = a
                 break
     if stage == "edit" and not issue:
@@ -124,6 +127,10 @@ def inspect_model(assets, sources, *, asset_ids=None):
               "仅供解释的连线改用普通业务关系。", severity="blocker", origin_id=owner,
               relation_ids=sorted(restricted[owner]))
     unconfirmed = sorted(aid for aid in required if index[aid].get('status') != 'confirmed')
+    for aid in sorted(required):
+        if index[aid].get("status") == "confirmed" and (problem := assertion_issue(index[aid])):
+            issue(problem["code"], [aid], problem["message"], severity="blocker",
+                  next_step=problem["next_step"], claim_sha256=problem["claim_sha256"])
     if unconfirmed:
         issue('UNCONFIRMED_ASSETS', unconfirmed,
               'Review supported definitions as a group under existing authorization; unknown meaning stays draft / '

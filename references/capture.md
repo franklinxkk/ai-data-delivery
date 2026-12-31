@@ -55,6 +55,22 @@ python -X utf8 scripts/semantic_read.py --package "./work/definitions.zip" sourc
 
 接收 Agent 应能沿 `firm → maintains → car` 查到维护责任，从指标上下文读到去重规则、映射和结构，再查确切引文。只交付 `abnormal` 不会带上旁支的维护责任。演示材料未给出每日有效性取数和明细，结构完整不证明实际异常数。
 
+## 只核对一项推断 / Review a single inference
+
+企业字段存在、企业登记了这台设备、企业承担维护责任是三件事。先向业务人员展示能区分两种解释的例子，例如“甲登记、乙代维，维护提醒给谁？”若只确认登记关系，保留维护责任为草稿。若仍有影响本项的 `knowledge_gaps`，先查清或缩小主张范围。不要把原话中的否定、保留或例外改成同意。
+
+在工作台打开推断草稿，核对定义、对象和范围，填写确认人、原话、适用和不适用的两笔例子，明确采纳后保存。修改主张或依据后重新核对。
+
+命令行由 Agent 处理绑定。原推断保留 `properties.assertion_basis: model_inferred`，先把确认人的原话作为 `manual` 依据引用到对应资产。用 `--preview` 取得 `result.claim_sha256` 下该对象的指纹。确认人明确认可该项时，在对应对象的 `properties.assertion_review` 记录下列信息。本例仅用于演练。
+
+    {"decision":"accept","actor":"演练负责人","quote":"本次维护提醒发给实际代维方。",
+     "applies":"乙已接管维护，提醒发给乙","excludes":"仅登记在甲名下，不据此提醒甲",
+     "claim_sha256":"替换为本次预览中该对象的指纹"}
+
+用 `--preview --confirm` 核验，再按原修订号保存。已确认资产修订时直接用 `--preview --confirm`，核对失败返回 `details.claim_sha256`。若不止一项发生改变，逐项核对。仅当证据和决定仍适用时重新绑定，不能盲目重试。旧版只附人工引文的推断仍可查阅，但新读取器会标出待核范围，须在原项目逐项补证后重新交付。普通有据的人工定义保留原路径。
+
+This check binds the recorded choice to the exact scoped claim and evidence. It cannot authenticate the reviewer or decide whether their actual words support the conclusion. Defer disputed claims. Do not use a declaration, a matching digest or an example as proof of authority.
+
 ## 保留同事的改动
 
 已有对象放入 `patch`，只传要变更的字段，使用原读取修订号。业务确认、修订保存和计算复验分开。下例演示在原 ID 上补充范围，不会自动改动已发包。
