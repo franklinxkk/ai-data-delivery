@@ -595,6 +595,7 @@ class KnowledgeService:
         return result
 
     def import_material(self, req):
+        from workbench.definition_review import project_definition, stage_definition
         from workbench.knowledge_parsers import parse_material
         filename = Path(req.get("filename") or "知识说明.txt").name
         if "text" in req:
@@ -607,6 +608,21 @@ class KnowledgeService:
         if not content or len(content) > 32 * 1024 * 1024:
             raise ValueError("文件为空或超过 32 MB，请拆分后重新导入")
         parsed = parse_material(filename, content, req.get("options"), progress=self.progress)
+        if any(type(req.get(key, False)) is not bool for key in ("seed_draft", "definition_draft")):
+            raise ValueError("seed_draft and definition_draft must be boolean")
+        review = project_definition(parsed, len(content))
+        physical_seed = req.get("seed_draft") and review is None
+        if req.get("definition_draft") and parsed["format"] == "json" and parsed["status"] == "failed":
+            raise ValueError("JSON 未导入，请核对文件格式及编码。" + " ".join(parsed["warnings"][:2]))
+
+        def definition_result(sem, source):
+            if review is None:
+                return {}
+            if source["revisions"][-1]["parsed"] != parsed:
+                raise ValueError("07 · 内容属于旧修订，请核对当前来源并使用最新导出")
+            return stage_definition(sem, source, review, req.get("seed_draft") or req.get("definition_draft"),
+                                    req.get("language", "en"))
+
         if self.progress:
             self.progress("parsed", status=parsed["status"], tables=len(parsed.get("structure", {}).get("tables", [])),
                           warnings=len(parsed.get("warnings", [])))
@@ -616,12 +632,12 @@ class KnowledgeService:
             raise ValueError(f"{filename}: PDF import stopped / PDF 未导入，已有来源未改变。{reason}")
         source_key = req.get("source_key")
         tables = parsed.get("structure", {}).get("tables", [])
-        if not tables and (req.get("seed_draft") or source_key is not None):
+        if not tables and (physical_seed or source_key is not None):
             if parsed["format"] == "ddl":
                 details = " ".join(parsed.get("warnings", [])[:5])
                 raise ValueError(f"{filename}: DDL import failed / 没有可用于建模的表结构。{details}")
-            if req.get("seed_draft"):
-                raise ValueError("Choose a SQL DDL file / 初始化需要 SQL 建表文件。导入业务材料时请关闭初始化选项。")
+            if physical_seed:
+                raise ValueError("Choose SQL DDL or 07 review JSON / 初始化需要 SQL 建表文件或底座 07 审阅 JSON。导入其他材料时请关闭初始化选项。")
         if source_key is not None and (not isinstance(source_key, str) or not source_key.strip()
                 or len(source_key) > 200 or not parsed.get("structure", {}).get("tables") or req.get("distinct_source")):
             raise ValueError("Use a nonempty DDL source key without --distinct-source / 逻辑来源标识仅适用于 DDL，不能与独立来源同时使用")
@@ -636,11 +652,9 @@ class KnowledgeService:
         if validity.get("effective_from") and validity.get("effective_to") and validity["effective_from"] > validity["effective_to"]:
             raise ValueError("Source validity end precedes start / 来源失效日期不能早于生效日期")
         def apply(doc, sem, know, db):
-            if type(req.get("seed_draft", False)) is not bool:
-                raise ValueError("seed_draft must be boolean")
-            if req.get("seed_draft") and sem["assets"]:
+            if physical_seed and sem["assets"]:
                 raise ValueError("Draft initialization requires an empty graph / 已有模型，请关闭初始化选项后核对变更。")
-            if req.get("seed_draft"):
+            if physical_seed:
                 duplicates = [name for name, count in Counter(t["name"] for t in tables).items() if count > 1]
                 if duplicates:
                     raise ValueError(f"{filename}: duplicate table definitions / 表被重复定义，请核对同名建表语句：" + "、".join(duplicates[:12]))
@@ -666,9 +680,10 @@ class KnowledgeService:
                     check_source_identity(source, req)
                     if any(source["revisions"][-1].get(k) != v for k, v in validity.items()):
                         raise ValueError("Select --source-id to revise an existing validity interval / 请指定来源身份更新有效期")
-                    if req.get("seed_draft"):
+                    if physical_seed:
                         raise ValueError("Already imported; review existing candidates or use a new model directory / 材料已导入；请核对已有候选，或使用新的模型目录初始化")
-                    return {"source_id": source["id"], "duplicate": True, "message": "内容已存在；若出处不同，请选择保留独立来源", "parsed": parsed}
+                    return {"source_id": source["id"], "duplicate": True, "message": "内容已存在；若出处不同，请选择保留独立来源", "parsed": parsed,
+                            **definition_result(sem, source)}
                 same_name = [s for s in know["sources"] if s["name"] == filename]
                 if same_name:
                     raise ValueError("同名来源内容不同，请选择更新已有来源，或保留独立来源")
@@ -677,6 +692,11 @@ class KnowledgeService:
             if current:
                 check_source_identity(current, req)
                 old = current["revisions"][-1]
+                old_review = old["parsed"].get("structure", {}).get("definition_review")
+                new_review = parsed.get("structure", {}).get("definition_review")
+                if (bool(old_review) != bool(new_review) or
+                        old_review and old_review["tenant_marker"] != new_review["tenant_marker"]):
+                    raise ValueError("07 · 来源类型或租户已变化，请核实原来源或另建独立项目")
                 same_bytes = old["sha256"] == attached["sha256"]
                 interval = {key: validity.get(key, old.get(key) if same_bytes else None)
                             for key in ("effective_from", "effective_to")}
@@ -684,9 +704,10 @@ class KnowledgeService:
                     raise ValueError("Source validity end precedes start / 来源失效日期不能早于生效日期")
                 validity_changed = any(old.get(key) != new for key, new in interval.items())
                 if same_bytes and old["parsed"] == parsed and not validity_changed:
-                    if req.get("seed_draft"):
+                    if physical_seed:
                         raise ValueError("Already imported; review existing candidates or use a new model directory / 材料已导入；请核对已有候选，或使用新的模型目录初始化")
-                    return {"source_id": current["id"], "duplicate": True, "parsed": old["parsed"]}
+                    return {"source_id": current["id"], "duplicate": True, "parsed": old["parsed"],
+                            **definition_result(sem, current)}
                 same_content = same_bytes and not validity_changed
                 number = current["current_revision"] if same_content else current["current_revision"] + 1
             else:
@@ -744,12 +765,15 @@ class KnowledgeService:
             seeded = None
             if groups:
                 group_ids = self._add_groups(groups, batch, sem, know)
-                if req.get("seed_draft"):
+                if physical_seed:
                     seeded = seed_physical_drafts(sem, know, group_ids)
+                batch["status"] = "review"
+            if review is not None:
                 batch["status"] = "review"
             if parsed["status"] in {"failed", "needs_conversion"}:
                 batch["status"] = "failed"
             return {"source_id": current["id"], "batch_id": batch["id"], "parsed": parsed, "affected": affected,
+                    **definition_result(sem, current),
                     **({"source_diff": source_diff} if source_diff else {}),
                     **({"indirectly_affected": sorted(dependent_ids),
                         "other_cited_sources": {a["id"]: sorted({e["source_id"] for e in a["evidence"]

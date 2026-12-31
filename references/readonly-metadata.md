@@ -18,7 +18,7 @@ python -X utf8 scripts/knowledge.py --project "./work/plants" export --out "./wo
 
 Take the actual connection ID from `result.result.connection.id`. `--seed-draft` writes observed tables, columns and in-scope foreign keys as **unconfirmed drafts in an empty graph**. It does not read business rows or require a question, review page or server. Open `start.py --project "./work/plants"` only when visual editing helps. Later scans omit `--seed-draft`; changes remain candidates so manual definitions are not overwritten.
 
-中文：连接配置只保存路径或凭据环境变量名与明确选表。`connect` 返回实际连接 ID；`scan --seed-draft` 直接生成结构草稿；`export --draft` 即可交给本机 Agent。无需业务问题或常驻服务，字段、外键不自动变成已确认的业务规则。已有模型去掉初始化参数，按候选核对变化。
+中文：连接配置只保存路径或凭据环境变量名与明确选表。`connect` 返回实际连接 ID；`scan --seed-draft` 直接生成结构草稿；`export --draft` 供本机 Agent 审阅。无需业务问题或常驻服务，字段、外键不自动变成已确认的业务规则。已有模型去掉初始化参数，按候选核对变化。
 
 Use **Import → Connect database** in the editor: choose exact tables and **Read structure and create draft**. Existing models receive change candidates instead.
 
@@ -84,9 +84,22 @@ python -X utf8 scripts/knowledge.py --project "../metadata-project" connect --fi
 python -X utf8 scripts/knowledge.py --project "../metadata-project" scan --connection CONNECTION_ID
 python -X utf8 scripts/knowledge.py --project "../metadata-project" scan --connection CONNECTION_ID --refresh-review
 python -X utf8 scripts/knowledge.py --project "../metadata-project" regress --connection CONNECTION_ID
-python -X utf8 scripts/neo4j_export.py --package "../delivery/semantic.zip" --out "../delivery/neo4j.zip"
 ```
 
 Do not run `--refresh-review` automatically after rejection. Follow user review through the existing candidate page/API. Boundaries: at most 200 exact table names, 2,000 columns per table and 8 MB normalized catalog data per capture; capture/query limits fail explicitly rather than returning partial success. Narrow large selections. Tested engine versions and evidence are in the [release validation](https://github.com/franklinxkk/ai-data-delivery/blob/v0.3.6/references/v0.3.2-release-validation.md).
 
 Neo4j remains optional: the new CSV/Cypher export imports snapshot-scoped assets, directed relationships, dependencies and evidence; complete original JSON is retained. See its generated bilingual README for server import settings. It is separate from [OGS design projection](neo4j-interop.md), does not upload automatically and is not a business-query or authorization service.
+
+## Neo4j 导出与回读 / Offline graph export
+
+`delivery` 按项目和快照核验导出时的发布范围。`checked_offline` 只能核对离线语义包。草稿、历史材料或有待核缺口时，显式用 `--review` 生成 `review_only` 供审阅。工作台也分别提供交付与审阅下载。缺少依赖、口径不全或快照过期时先回原项目补全并重新发布。文件不证明当前用户有权使用。
+
+```bash
+python -X utf8 scripts/neo4j_export.py --project PROJECT --snapshot SNAPSHOT_ID --out delivery.zip
+python -X utf8 scripts/neo4j_export.py --package confirmed.zip --out offline.zip
+python -X utf8 scripts/neo4j_export.py --package draft.zip --review --out review.zip
+```
+
+Read `purpose` and `namespace` from the new manifest. Only `delivery` checks the published scope at export time. Keep `review_only` and `checked_offline` separate. Use the exact namespace in downstream reads, recheck current authority and verify imported objects, relationships and evidence before switching consumers. No automatic upload, authorization or activation.
+
+下游按本次清单里的 `namespace` 回读，不能只凭同名对象或快照 ID 混查审阅、离线和交付数据。导入后复核节点、关系方向、映射与来源，服务端再确认当前租户、权限和生效范围。核对失败保留原生效数据。

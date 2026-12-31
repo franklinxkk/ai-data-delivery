@@ -107,7 +107,11 @@ def make_server(service, port=0):
                 if path == "/api/knowledge/state":
                     from workbench.semantic_package import ENDPOINT_KINDS, REQUIRED_PROPERTIES
                     from workbench.authoring_inspect import evidence_origin
+                    from workbench.neo4j_export import current_snapshots
                     model = service.knowledge.state()
+                    with service.store.connect() as db:
+                        db.execute("BEGIN")
+                        model["neo4j_current"] = list(current_snapshots(db))
                     formats = {s["id"]: s["format"] for s in model["sources"]}
                     return self.response(200, {**model, "evidence_origins": {a["id"]: evidence_origin(a, formats) for a in model["assets"]}, "editor_contract": {
                         "ends": {k: [sorted(a), sorted(b)] for k, (a,b) in ENDPOINT_KINDS.items()},
@@ -125,13 +129,14 @@ def make_server(service, port=0):
                     return self.response(200, {"revision": revision})
                 if path.startswith("/api/knowledge/download/"):
                     sid = path.rsplit("/", 1)[-1]
-                    if urlsplit(self.path).query == 'format=neo4j':
-                        import io, zipfile
-                        from workbench.semantic_package import SemanticPackage
-                        from workbench.neo4j_export import export_neo4j
-                        with zipfile.ZipFile(io.BytesIO(service.knowledge.download(sid))) as z:
-                            content, _ = export_neo4j(SemanticPackage({n:z.read(n) for n in z.namelist()}))
-                        return self.response(200, content, "application/zip", sid + "-neo4j.zip")
+                    query = parse_qs(urlsplit(self.path).query, keep_blank_values=True, strict_parsing=True)
+                    if query:
+                        purpose = query.pop('purpose', ['delivery'])
+                        if query != {'format':['neo4j']} or purpose not in (['review'], ['delivery']):
+                            raise ValueError('Invalid download format or purpose / 请检查下载格式和用途')
+                        from workbench.neo4j_export import export_project_neo4j
+                        content, manifest = export_project_neo4j(service.store.directory, sid, review=purpose == ['review'])
+                        return self.response(200, content, "application/zip", sid + "-neo4j-" + manifest['purpose'] + ".zip")
                     return self.response(200, service.knowledge.download(sid), "application/zip", sid + ".zip")
                 if path.startswith("/api/knowledge/source/"):
                     attachment = service.store.attachment(path.rsplit("/", 1)[-1])

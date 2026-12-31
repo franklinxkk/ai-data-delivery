@@ -10,6 +10,7 @@ Run the scripts from the skill directory with Python 3.10+. Put project-wide opt
 
 | User's task | Entry point |
 | --- | --- |
+| Platform 07 definition export | `scripts/knowledge.py --project DIR import --file 07.json --seed-draft` supports `semantic-definition-review` 1.0. New entries stay drafts. Check aliases and metric semantics. Identify the prior `--source-id` for updates. Review changed and missing items without automatic deletion. Use a separate project if the tenant changes. |
 | Import DDL | `scripts/knowledge.py --project DIR import --file SCHEMA.sql --seed-draft` creates source-linked physical drafts in an empty graph. Later imports omit `--seed-draft` for change review. |
 | Connect selected tables or check schema changes | [Read-only metadata](readonly-metadata.md) |
 | Find possible joins | `relation-hints` lists field pairs and supporting metadata. Check business evidence before saving a relationship. |

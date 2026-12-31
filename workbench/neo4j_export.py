@@ -3,18 +3,106 @@ import csv
 import hashlib
 import io
 import json
+from contextlib import closing
+from pathlib import Path
+import sqlite3
 import zipfile
 
-from workbench.semantic_package import asset_dependencies
+from workbench.semantic_package import (MAX_FILE_BYTES, MAX_PACKAGE_BYTES,
+                                        SemanticPackage, asset_dependencies)
 
 
 def encoded(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False)
 
 
-def export_neo4j(package):
-    """Return a self-contained import ZIP. Snapshot namespaces avoid cross-project ID collisions."""
-    namespace = hashlib.sha256(encoded(package.manifest).encode()).hexdigest()
+NOTICES = {
+    'review_only': 'Review only. Do not use for delivery. / 仅限审阅，不能作为正式交付。',
+    'checked_offline': 'Offline package check only. Current project revision unknown. / 仅核验离线包，无法确认项目是否已更新。',
+    'delivery': 'Checked against the local project at export time. / 已按导出时的本地项目核对。',
+}
+AUTH_NOTICE = 'Offline files cannot prove current authorization or freshness. / 离线文件无法证明当前授权仍然生效或快照仍为最新。'
+
+
+def current_snapshots(db):
+    """Most recent confirmed publication in each scope, at this project revision."""
+    revision = db.execute('SELECT MAX(revision) FROM revisions').fetchone()[0]
+    project = db.execute("SELECT value FROM project_meta WHERE key='project_id'").fetchone()
+    if not project or revision is None:
+        raise ValueError('Invalid local project / 请指定已保存的工作台项目目录')
+    scopes, current = set(), {}
+    rows = db.execute('SELECT id, revision, manifest FROM semantic_snapshots WHERE revision IN (?,?) ORDER BY rowid DESC',
+                      (revision, revision - 1))
+    for sid, source, record in rows:
+        manifest = json.loads(record)
+        if (manifest.get('snapshot_id') != sid or manifest.get('source_revision') != source
+                or manifest.get('project_id') != project[0] or manifest.get('draft') is not False):
+            continue
+        scope = manifest['scope']
+        key = tuple(sorted(scope['root_ids'])), scope.get('include_execution', False)
+        if key in scopes:
+            continue
+        if source != revision:
+            # Publishing can itself increment the revision (metadata review bookkeeping).
+            # Accept that increment only when this exact publication produced it.
+            receipts = db.execute('SELECT result FROM operations WHERE instr(result, ?) > 0', (sid,))
+            if not any(r.get('revision') == revision and isinstance(r.get('result'), dict)
+                       and r['result'].get('snapshot_id') == sid and r['result'].get('manifest') == manifest
+                       for r in (json.loads(row[0]) for row in receipts)):
+                continue
+        scopes.add(key)
+        if manifest.get('complete') is True:
+            current[sid] = manifest
+    return current
+
+
+def _stored_package(blob):
+    try:
+        with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+            info = archive.infolist()
+            if (len(info) != len(set(archive.namelist())) or any(i.file_size > MAX_FILE_BYTES for i in info)
+                    or sum(i.file_size for i in info) > MAX_PACKAGE_BYTES):
+                raise ValueError('Invalid snapshot ZIP / 快照包含重复文件或文件过大，请重新发布')
+            return SemanticPackage({i.filename: archive.read(i) for i in info})
+    except (zipfile.BadZipFile, RuntimeError, EOFError) as exc:
+        raise ValueError('Unreadable snapshot / 快照损坏，请重新发布') from exc
+
+
+def export_project_neo4j(project, snapshot_id, *, review=False):
+    """Use one read-only transaction. Never infer currency from a supplied ZIP."""
+    path = (Path(project).resolve() / 'project.sqlite').as_uri() + '?mode=ro'
+    with closing(sqlite3.connect(path, uri=True)) as db:
+        db.execute('BEGIN')
+        row = db.execute('SELECT manifest, content FROM semantic_snapshots WHERE id=?', (snapshot_id,)).fetchone()
+        if not row:
+            raise ValueError('Snapshot not found / 本项目没有此快照，请先发布')
+        manifest = json.loads(row[0])
+        if not review and manifest.get('draft'):
+            raise ValueError('Draft snapshot. Choose review or publish a confirmed snapshot. / 草稿只能审阅，请先发布确认快照。')
+        if not review and current_snapshots(db).get(snapshot_id) != manifest:
+            raise ValueError('Refresh and publish the current scope, or choose review. / 此快照不再是当前范围的完整发布，请刷新后重新发布或选择审阅。')
+        package = _stored_package(row[1])
+        if package.manifest != manifest or manifest.get('snapshot_id') != snapshot_id:
+            raise ValueError('Snapshot mismatch / 快照与项目记录不一致，请重新发布')
+    return _export(package, 'review_only' if review else 'delivery')
+
+
+def export_neo4j(package, *, review=None):
+    """Older Python callers may still inspect a draft. It is always labelled for review."""
+    if review is None:
+        review = package.manifest['draft'] or not package.manifest['complete']
+    return _export(package, 'review_only' if review else 'checked_offline')
+
+
+def _export(package, purpose):
+    gaps = [a['id'] for a in package.index.values() if a.get('properties', {}).get('knowledge_gaps')]
+    if purpose != 'review_only':
+        if package.manifest['draft'] or not package.manifest['complete'] or not package.verify()['complete']:
+            raise ValueError('Draft or incomplete. Use --review or publish a confirmed snapshot. / 草稿或不完整，请用 --review 审阅或发布确认快照。')
+        if gaps:
+            raise ValueError('Resolve knowledge gaps and republish, or choose review. / 请补齐知识缺口后重新发布，或选择审阅。' + ', '.join(gaps[:10]))
+    # Re-importing a review must never relabel a previously delivered graph.
+    namespace = hashlib.sha256(encoded([purpose, package.manifest]).encode()).hexdigest()
     entries = {}
     def table(name, fields, rows):
         out = io.StringIO(newline='')
@@ -23,8 +111,8 @@ def export_neo4j(package):
         for row in rows:
             writer.writerow([namespace, *row])
         entries[name+'.csv'] = out.getvalue().encode('utf-8')
-    table('snapshots', ['snapshot_id','manifest_json','model_json','sources_json','task_json'], [[
-        package.manifest['snapshot_id'], encoded(package.manifest), encoded(package.model),
+    table('snapshots', ['snapshot_id','export_purpose','manifest_json','model_json','sources_json','task_json'], [[
+        package.manifest['snapshot_id'], purpose, encoded(package.manifest), encoded(package.model),
         encoded(package.source_records), encoded(package.task_record)]])
     table('assets', ['id','kind','name','definition','domain','status','scope_json','asset_json'], [
         [a['id'],a['kind'],a['name'],a.get('definition',''),a.get('domain',''),a['status'],encoded(a.get('scope')),encoded(a)]
@@ -45,12 +133,15 @@ def export_neo4j(package):
         for item in a.get('evidence',[]):
             # Store exact provenance as data, including manual declarations; never execute it.
             evidence.append([hashlib.sha256(encoded([a['id'],item]).encode()).hexdigest(),a['id'],encoded(item)])
+    if missing and purpose != 'review_only':
+        raise ValueError('Missing dependencies / 请补齐引用后重新发布，或选择审阅')
     table('references',['from_id','to_id'],refs)
     table('relationships',['id','from_id','to_id','predicate','relation_type'],relations)
     table('evidence',['id','asset_id','evidence_json'],evidence)
     entries['import.cypher'] = CYPHER.encode()
-    entries['README.md'] = README.encode()
+    entries['README.md'] = README.format(notice=NOTICES[purpose], authorization=AUTH_NOTICE).encode()
     manifest = {'format':'ai-data-delivery/neo4j-csv/1','namespace':namespace,
+        'purpose':purpose,'notice':NOTICES[purpose] + ' ' + AUTH_NOTICE,'knowledge_gap_ids':gaps,
         'snapshot_id':package.manifest['snapshot_id'],'draft':package.manifest['draft'],
         'complete':package.manifest['complete'],'missing_dependencies':missing,
         'counts':{'assets':len(package.index),'references':len(refs),'relationships':len(relations),'evidence':len(evidence)},
@@ -70,7 +161,7 @@ CREATE CONSTRAINT add_asset_key IF NOT EXISTS FOR (n:SemanticAsset) REQUIRE (n.n
 CREATE CONSTRAINT add_evidence_key IF NOT EXISTS FOR (n:SemanticEvidence) REQUIRE (n.namespace, n.id) IS UNIQUE;
 LOAD CSV WITH HEADERS FROM 'file:///snapshots.csv' AS row
 MERGE (s:SemanticSnapshot {namespace:row.namespace})
-SET s.snapshot_id=row.snapshot_id, s.manifest_json=row.manifest_json, s.model_json=row.model_json,
+SET s.snapshot_id=row.snapshot_id, s.export_purpose=row.export_purpose, s.manifest_json=row.manifest_json, s.model_json=row.model_json,
     s.sources_json=row.sources_json, s.task_json=row.task_json;
 LOAD CSV WITH HEADERS FROM 'file:///assets.csv' AS row
 MATCH (s:SemanticSnapshot {namespace:row.namespace})
@@ -94,7 +185,11 @@ SET e.evidence_json=row.evidence_json
 MERGE (a)-[:EVIDENCED_BY]->(e);
 """
 
-README = """# Import a reviewed semantic snapshot into Neo4j / 导入已核对的语义快照
+README = """# Neo4j semantic snapshot / Neo4j 语义快照
+
+**{notice}**
+
+{authorization}
 
 1. Inspect export-manifest.json and the original semantic package: draft and completeness remain unchanged. This export does not approve knowledge.
 2. Copy the five CSV files into a dedicated Neo4j instance's configured import directory. Do not replace another import's files.

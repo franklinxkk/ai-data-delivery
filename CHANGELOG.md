@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.38.0
+
+- Add the `add` modeling shortcut and an optional separate WorkBuddy `/add` command. Retain the skill identity, permissions and advanced handoff guides.
+- Import Platform 07 semantic-definition-review 1.0 JSON through the workbench or CLI. Track source gaps and changed or missing definitions. Preserve existing edits and add new drafts without granting authority.
+- Separate Neo4j delivery, checked offline packages and review exports. Draft CLI exports require `--review`. Recheck the current project snapshot for delivery and use the new purpose-specific namespace when reading new imports.
+
 ## 0.37.0
 
 - Add connected mode for explicit workbench fill requests. Bind the authenticated turn to the current customer task and independently recorded receiving field. Keep free questions and verified dispatches separate.

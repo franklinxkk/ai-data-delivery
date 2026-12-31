@@ -1,16 +1,12 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.37.0
+# AI Data Delivery · 0.38.0
 
-**Identify who will use the result.** For new sites use connected mode for [workbench field requests](references/onsite-job.md) and [independent acquisition](references/onsite-acquisition.md). Never inherit an open page or prior task in free chat. Let the model interpret the question. Recheck the actual task and [customer originals](references/onsite-custody.md). Reconcile a distinguishing batch with actual decisions, tracing shared upstream sources. Report missing, shared or withdrawn evidence for the affected use and period. Never downgrade to bypass a failed check. Check [customer vocabulary and dispatch](references/onsite-assignment.md). Let a blind reader mark background, rejected goals and output lists. Never count a rejected label as positive evidence. Recheck originals and authority before returning the result.
+**Start with `add`.** Attach a schema, a Platform 07 definition export or business notes. Review proposed objects, relationships and gaps against records that distinguish competing definitions.
 
-**Settle business distinctions at handoff.** For offline commissioning use [modeling and acceptance](references/onsite-acceptance.md). Recalculate one-fact examples and verify language independently before deployment. At runtime let an independent reader interpret the original question and authorized catalog. Preserve existing contracts on older projects.
+**WorkBuddy**　Enable `ai-data-delivery` and open a new conversation. Plain `add` depends on model selection. For a selectable `/add` command, copy [add.md](integrations/workbuddy/commands/add.md) from the extracted skill to `~/.workbuddy/commands/` or the project's `.codebuddy/commands/`. Preserve existing commands. The skill ZIP does not modify host settings.
 
-**Handoff from raw field records**　Start with [commissioned work](references/onsite-work.md) for onsite modeling. Separate event eligibility from evidence of cancellation. Test contrasting meanings and distinguish visible results from private lookup. Commission with --tasks, applicable --checks and --work. Confirm the actual final answer again after correction and handoff.
-
-For conversational requests, enable [independent intent review](references/intent.md). Give a second reader the original question and authorized catalog only. Never derive that reading from a query plan.
-
-For formal governed metrics use [independent business examples](references/assurance.md) and [verified custody](references/origins.md). Preserve the original question. The host must supply the approved contract and upstream registrations independently of the query. Try `python -I -S examples/ontology/assured.py`. Legacy projects retain their earlier checks.
+**Platform 07 → Workbench → Neo4j**　Import the definition JSON as drafts, review changes and evidence, publish a selected scope and [export offline](references/readonly-metadata.md). See [advanced handoff](references/advanced.md) for governed work.
 
 [简体中文](README.zh-CN.md) · [Download](https://github.com/franklinxkk/ai-data-delivery/releases) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 

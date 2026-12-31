@@ -10,6 +10,7 @@
 
 | 用户任务 | 使用入口 |
 | --- | --- |
+| 底座 07 语义定义 | `scripts/knowledge.py --project DIR --language zh import --file 07.json --seed-draft`。仅支持 `semantic-definition-review` 1.0。新增项为草稿，指标需补口径，别名不自动生效。更新须明确 `--source-id`，核对变更和本次未见项，不自动删除旧定义。来源租户变化另建项目。 |
 | 导入 DDL | `scripts/knowledge.py --project DIR import --file SCHEMA.sql --seed-draft` 在空图中建立带来源的结构草稿。后续导入省略 `--seed-draft`，核对变化。 |
 | 读取选定库表或跟踪结构变化 | [只读元数据](readonly-metadata.md) |
 | 寻找可能的连接 | `relation-hints` 列出字段组合与元数据线索，核对业务依据后再保存关系。 |

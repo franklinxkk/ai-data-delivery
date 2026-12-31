@@ -12,6 +12,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {"SKILL.md", "SKILL.zh-CN.md", "README.md", "README.zh-CN.md", "SECURITY.zh-CN.md", "CHANGELOG.md", "LICENSE", "SECURITY.md", "requirements.txt", "requirements-connectors.txt"}
 RUNTIME = FILES | {
+    "integrations/workbuddy/commands/add.md",
     "scripts/onsite_acquisition.py","references/onsite-acquisition.md",
     "scripts/onsite_job.py","references/onsite-job.md",
     "scripts/onsite_custody.py","references/onsite-custody.md",
@@ -43,10 +44,10 @@ RUNTIME = FILES | {
         "_contract", "ingest_ddl", "knowledge", "start", "semantic_read", "smoke", "neo4j_export", "ontology_export",
         "capture", "replay", "flow", "close", "concepts", "tickets", "business", "review_card", "handoff", "timeline", "assure", "briefing", "regressions", "intake")),
     *("workbench/" + f + ".py" for f in (
-        "__init__", "store", "serve", "knowledge", "knowledge_parsers", "pdf_worker", "semantic_package", "semantic_changes", "db_metadata", "replay", "citation",
+        "__init__", "store", "serve", "knowledge", "knowledge_parsers", "definition_review", "pdf_worker", "semantic_package", "semantic_changes", "db_metadata", "replay", "citation",
         "metadata_service", "authoring_inspect", "ddl_integrity", "relation_hints", "material_task", "graph_image", "graph_view", "query_control", "scenario_contract", "ogs_export", "neo4j_export")),
     *("references/" + f + ".md" for f in (
-        "field", "field.zh-CN", "flow", "close", "quick", "objects", "assure", "history", "briefing", "regressions", "delivery", "architecture", "agent-reader", "modeling", "m1-m2-contract", "readonly-metadata", "semantic-package", "capture", "replay",
+        "advanced", "advanced.zh-CN", "field", "field.zh-CN", "flow", "close", "quick", "objects", "assure", "history", "briefing", "regressions", "delivery", "architecture", "agent-reader", "modeling", "m1-m2-contract", "readonly-metadata", "semantic-package", "capture", "replay",
         "question-workflow", "question-delivery", "query-control", "standards", "neo4j-interop")),
 }
 

@@ -85,7 +85,7 @@ def main(argv=None):
     material.add_argument("--source-id")
     material.add_argument("--source-key", help="Stable logical DDL source (e.g. fleet/prod). Reuse across schema versions or fresh projects.")
     material.add_argument("--distinct-source", action="store_true")
-    material.add_argument("--seed-draft", action="store_true", help="DDL only: initialize an empty graph with editable physical drafts")
+    material.add_argument("--seed-draft", action="store_true", help="DDL on an empty graph, or 07 semantic-definition-review 1.0 JSON as new drafts only")
     task = commands.add_parser("task", help="Read material fragments and current graph for the selected host task")
     task.add_argument("--batch", required=True)
     task_scope = task.add_mutually_exclusive_group()
@@ -299,7 +299,7 @@ def main(argv=None):
         if args.command in {"import", "scan"} and args.seed_draft:
             detail = result["result"]
             result = {"revision": result["revision"], "result": {
-                **{k: detail[k] for k in ("source_id", "batch_id", "seeded", "status", "guidance") if k in detail},
+                **{k: detail[k] for k in ("source_id", "batch_id", "seeded", "status", "guidance", "definition_review", "duplicate") if k in detail},
                 **bounded_warnings(detail.get("parsed", {}).get("warnings", []), full=args.full_output),
                 "optional_editor_argv": [sys.executable, str(Path(__file__).with_name("start.py")), "--project", str(Path(args.project).resolve()), "--language", args.language]}}
             receipt = result["result"]
