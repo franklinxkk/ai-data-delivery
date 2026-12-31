@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), el=(tag,t,cls)=>{let e=document.createElement(tag);if(t!=null)e.textContent=t;if(cls)e.className=cls;return e;};
-let inv,edit='',review,dirty=false;
+let inv,edit='',review,dirty=false,bounded=true,focus='';
 const attrs='name question scope actor table key fields parent via target relation extra'.split(' '), keys='title field op value case yes no quote'.split(' '),ops=['说明','属于','不属于','有值','同列值','不同列值'];
 const split=v=>v.trim().split(/[,，、\s]+/).filter(Boolean);
 function tell(s,bad=false){$('message').className=bad?'bad':'';$('message').textContent=s}
@@ -27,11 +27,30 @@ function row(c={}){
  let l=el('label',['判断名称','所用字段','判断方式','比较值','同一笔实例','采纳结果','另一结果','业务答复原话'][i],i===4?'span2':i===7?'full':'');
  let f=el(k==='op'?'select':k==='quote'?'textarea':'input');if(k==='op')ops.forEach(t=>f.add(new Option(t,t)));
  if(k==='field'||k==='value')f.setAttribute('list','outputs');f.value=c[k]??(k==='op'?'说明':''); f.dataset.k=k;l.append(f); r.append(l)});
- let x=el('button','移除此行');x.onclick=()=>{r.remove();invalidate()};r.append(x);$('rules').append(r)
+ let x=el('button','移除此行');x.onclick=()=>{r.remove();invalidate()};r.append(x);
+ if(edit&&bounded){
+  let fix=el('button','仅纠正本项');
+  fix.onclick=()=>{
+   if(dirty){tell('请先保存或放弃其他修改，再进入单项纠正',true);return}
+   focus='r'+([...$('rules').children].indexOf(r)+1);lock(r);tell('本次只改一项，其他项继续使用已保存的决定。核对影响后保存。')
+  };r.append(fix)
+ }
+ $('rules').append(r)
 }
-function form(){return {...Object.fromEntries(attrs.map(k=>[k,$(k).value.trim()])),cards:[...$('rules').children].map(r=>Object.fromEntries([...r.querySelectorAll('[data-k]')].map(f=>[f.dataset.k,f.value.trim()])))}}
+function form(){return {...Object.fromEntries(attrs.map(k=>[k,$(k).value.trim()])),...(bounded?{context:'bounded',scope:$('boundary').value}:{}),cards:[...$('rules').children].map(r=>Object.fromEntries([...r.querySelectorAll('[data-k]')].map(f=>[f.dataset.k,f.value.trim()])))}}
+function lock(active){
+ for(let e of document.querySelectorAll('#editor input,#editor textarea,#editor select,#rules button,#apply,#more')){
+  e.disabled=!!active && (!active.contains(e)||e.tagName==='BUTTON')
+ }
+ $('resume').hidden=!active
+}
+$('resume').onclick=()=>openSheet(inv.sheets.find(s=>s.id===edit));
 function openSheet(s,force=false){
  if(!force&&dirty&&!confirm('当前未保存的内容将被替换，继续吗？'))return;
+ focus='';lock(null);bounded=!s||s.form.context==='bounded';
+ $('scope').hidden=bounded;$('boundary').hidden=!bounded;
+ if(bounded)$('boundary').selectedIndex=0;
+ if(s&&bounded)$('boundary').value=s.form.scope;
  edit=s?.id||'';attrs.forEach(k=>$(k).value=s?.form[k]??(k==='key'?'id':''));$('name').readOnly=!!edit;
  $('rules').replaceChildren();(s?.form.cards||[{}]).forEach(row);$('lookup').open=!!$('parent').value;$('paste').value='';fields();invalidate();dirty=false;window.scrollTo(0,0)
 }
@@ -62,7 +81,7 @@ action('load',async()=>{
  await call('import',{filename:f.name,content_base64:btoa(t),seed_draft:true});await refresh();fields();tell('已读回 '+Object.keys(inv.tables).length+' 张表，请选主表核对字段')
 });
 action('preview',async()=>{
- let original=form(), r=await call('sheet-review',{form:original,editing:edit});
+ let original=form(), r=await call('sheet-review',{form:original,editing:edit,focus});
  if(JSON.stringify(form())!==JSON.stringify(original))throw Error('预览期间有修改，请重新核对');
  review=r;let box=$('diff');box.replaceChildren(el('b','待核 '+r.changed.length+' 项　继承 '+r.inherited.length+' 项　写入 '+r.writes.length+' 个对象','pill'));
  for(let c of r.cards){
@@ -76,7 +95,7 @@ action('preview',async()=>{
 });
 action('save',async()=>{
  if(!review)throw Error('先预览待核差异');
- let r=await call('sheet-save',{form:form(),editing:edit,token:review.token,accepted:Object.fromEntries([...$('diff').querySelectorAll('input:checked')].map(k=>[k.name,k.value]))});
+ let r=await call('sheet-save',{form:form(),editing:edit,focus,token:review.token,accepted:Object.fromEntries([...$('diff').querySelectorAll('input:checked')].map(k=>[k.name,k.value]))});
  await refresh();let s=inv.sheets.find(x=>x.id===r.root);
  if(!s||inv.revision!==r.revision)throw Error('已返回写入回执，但当前版本变化，请重新打开核实');
  openSheet(s,true);tell((r.saved?'已保存并读回 ':'内容未变 ')+s.form.name+'　核对 '+r.changed.length+' 项，继承 '+r.inherited.length+' 项，写入 '+r.writes.length+' 个对象')

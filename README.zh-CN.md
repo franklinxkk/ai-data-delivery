@@ -1,6 +1,6 @@
 <img align="right" width="104" height="104" alt="AI Data Delivery" src="https://raw.githubusercontent.com/franklinxkk/ai-data-delivery/v0.21.2/docs/images/ai-data-delivery.png">
 
-# AI Data Delivery · 0.40.0
+# AI Data Delivery · 0.40.1
 
 从业务问题反推明细。DDL 多表建模按[问题建模](references/chain.md)用 chain.py 发现候选、对照两种结果，把对象、关系、逻辑明细、规则和指标写入同一项目。接手时从指标根导出，演练只交草稿。
 

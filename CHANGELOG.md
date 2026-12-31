@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.40.1
+
+- Separate the time boundary from mutable decisions in new workbench lists. A single-decision edit is checked on the server. Typed comparisons no longer present shared interview quotes as current query conditions. Existing free-text scopes remain conservative.
+
 ## 0.40.0
 
 - Build study lists in the workbench from selected fields, optional many-to-one lookups and per-decision examples. Map checked readbacks to the existing local relations API for rehearsal.

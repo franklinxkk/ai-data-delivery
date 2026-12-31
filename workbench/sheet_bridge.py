@@ -50,7 +50,11 @@ def mapping(index, root, sheet, plan, b, sid):
     for i,c in enumerate(sheet["cards"],1):
         op=c['op']
         label=c['title']+'（'+c['field']+' '+op+' '+c['value']+'）'
-        notes.append(label+' '+c['quote'])
+        # Do not reactivate a superseded part of a multi-claim interview.
+        if sheet.get("context")=="bounded" and op!=OPS[0]:
+            notes.append(label+"，例 "+c["case"]+" → "+c["yes"])
+        else:
+            notes.append(label+' '+c['quote'])
         if op==OPS[0]:
             continue
         x=select[c['field']]

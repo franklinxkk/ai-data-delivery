@@ -20,7 +20,7 @@ class Sheets(unittest.TestCase):
         ddl=b"CREATE TABLE hub(id INT PRIMARY KEY, name VARCHAR(32));\nCREATE TABLE parcel(id INT PRIMARY KEY, state INT, firm INT);"
         self.s.import_material(dict(operation_id="initial",revision=0,filename="sample.sql",seed_draft=True,
                                     content_base64=base64.b64encode(ddl).decode()))
-        self.form=dict(name='parcels',question='receipts?',actor='exercise',scope='current',table='parcel',fields='id,state,firm',key='id',
+        self.form=dict(name='parcels',question='receipts?',actor='exercise',scope='本批授权对象 · 快照时点',context='bounded',table='parcel',fields='id,state,firm',key='id',
                        parent='hub',target='id',via='firm',relation='owner',extra='name',
                        cards=[dict(title='valid',field='state',op='属于',value='1',case='delivered',yes='count',no='exclude',quote='signed only'),
                               dict(title='owner',field='ref_id',op='有值',value='',case='missing',yes='unknown',no='guess',quote='by key')])
@@ -37,6 +37,7 @@ class Sheets(unittest.TestCase):
 
     def test_delta_and_rejection(self):
         self.assertEqual(self.preview()["writes"],[])
+        self.req["focus"]="r1"
         self.form["cards"][0].update(value="1,2",quote="two states")
         with self.assertRaises(ValueError):
             transact(self.s,self.req,True)
@@ -52,7 +53,11 @@ class Sheets(unittest.TestCase):
         with self.assertRaises(Conflict):
             transact(self.s,self.req,True)
         self.req["revision"]=3
-        self.form["scope"]="last year"
+        self.form["scope"]="本批授权对象 · 历史有效期"
+        self.req["focus"]="r1"
+        with self.assertRaises(ValueError):
+            self.preview()
+        self.req.pop("focus")
         self.assertEqual(len(self.preview()["changed"]),2)
         self.form["cards"][0]["value"]="1); DELETE FROM hub"
         with self.assertRaises(ValueError):

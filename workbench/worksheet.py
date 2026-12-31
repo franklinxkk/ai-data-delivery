@@ -6,6 +6,7 @@ from workbench.store import digest, Conflict
 from scripts.ontology import ident
 
 MODE = 'list-sheet/1'
+SCOPE = ('本批授权对象 · 快照时点','本批授权对象 · 业务所属期','本批授权对象 · 事件发生期','本批授权对象 · 历史有效期')
 OPS = ('说明','属于','不属于','有值','同列值','不同列值')
 
 
@@ -14,11 +15,13 @@ def split(value):
 
 
 def validated(sheet):
-    record(sheet, "清单", "name question scope table key fields actor", "parent via target extra relation cards")
+    record(sheet, "清单", "name question scope table key fields actor", "parent via target extra relation cards context")
     if not isinstance(sheet.get("cards"),list) or not 1 <= len(sheet["cards"]) <= 40:
         raise ValueError("请登记 1 至 40 个判断，能独立纠正的分行填写")
     if any(not isinstance(v,str) or len(v)>2500 for k,v in sheet.items() if k!='cards'):
         raise ValueError("清单栏位应是简短文字")
+    if "context" in sheet and (sheet["context"]!="bounded" or sheet["scope"] not in SCOPE):
+        raise ValueError("请选择业务时间边界，条件请登记在判断项")
     roles, joins, cols, rules = {}, {}, {}, {}
     table, key = sheet["table"], sheet["key"]
     ident(table)
@@ -115,7 +118,14 @@ def transact(service, req, save=False):
     choices={"r"+str(i):dict(actor=sheet['actor'],quote=c["quote"],choice=c["yes"]) for i,c in enumerate(sheet["cards"],1)}
     changed=[k for k,v in choices.items() if k not in b["previous_choices"] or not any(
               e.get("actor")==v["actor"] and e.get("quote")==v["quote"] for e in b["previous_choices"][k]["statement"])]
-    token=digest([b["token"],sheet,rev,changed])
+    focus=req.get("focus")
+    if focus:
+        prior=old.get(root,{}).get("properties",{}).get("worksheet",{})
+        if (sheet.get("context")!="bounded" or changed!=[focus] or focus not in choices
+                or dict(prior,cards=None)!=dict(sheet,cards=None)
+                or len(prior["cards"])!=len(sheet["cards"])):
+            raise ValueError("单项纠正只能改所选判断。共同范围、其他决定或依据有变化，请改用整体编辑重核")
+    token=digest([b["token"],sheet,rev,changed,focus])
     if save and (req.get("token")!=token or req.get("accepted")!={k:choices[k]["choice"] for k in changed}):
         raise ValueError("请逐项核对当前差异。选另一结果请先改规则和核对实例")
     rows,delta=compile_rows(plan,b,dict(review=b["token"],decisions={k:choices[k] for k in changed}),assets,know["sources"],"exercise")

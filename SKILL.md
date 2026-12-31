@@ -4,7 +4,7 @@ description: ADD 本体建模。用户直接发 add、ADD、/add、add 打开工
 license: MIT
 allowed-tools: Read
 metadata:
-  version: 0.40.0
+  version: 0.40.1
   runtime_environment: Python 3.10+ with pinned local dependencies. No model key.
   file_read: Authorized materials, local project and semantic packages.
   file_write: Authorized local project and export paths.
