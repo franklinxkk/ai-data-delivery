@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.40.0
+
+- Build study lists in the workbench from selected fields, optional many-to-one lookups and per-decision examples. Map checked readbacks to the existing local relations API for rehearsal.
+- Inherit unchanged exercise choices and only write changed chain assets. Scope, source and key changes reopen relevant comparisons. Older chains require one recheck on migration.
+
 ## 0.39.0
 
 - Discover source fields from business questions and role hints. Keep candidate joins distinct from business evidence.

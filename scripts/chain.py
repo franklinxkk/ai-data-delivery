@@ -43,6 +43,10 @@ def run(args):
         if mode != "verified" and any(a["status"] == "confirmed" and
                                           a.get("properties", {}).get("chain_id") == b["prefix"] for a in assets):
             raise ValueError("不能以草稿覆盖已确认的定义，请先 review，在原范围确认更正")
+        if not rows:
+            if args.revision != rev:
+                raise ValueError("修订已变化，请先重新读取")
+            return dict(receipt, saved=False, unchanged=True)
         operation = uuid.uuid4().hex
         result = KnowledgeService(store).edit(dict(revision=args.revision, operation_id=operation,
                                                    asset=rows, confirm=args.confirm))

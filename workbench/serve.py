@@ -102,6 +102,9 @@ def make_server(service, port=0):
             try:
                 path = urlsplit(self.path).path
                 self.guard(path.startswith("/api/"))
+                if path == "/api/knowledge/sheets":
+                    from workbench.worksheet import inventory
+                    return self.response(200,inventory(service.knowledge))
                 if path == "/api/state":
                     return self.response(200, service.state())
                 if path == "/api/knowledge/state":
@@ -152,12 +155,12 @@ def make_server(service, port=0):
                     return self.response(200, service.export(path.endswith("backup")), "application/zip", "project-backup.zip" if path.endswith("backup") else "semantic-delivery.zip")
                 if path == "/":
                     view = parse_qs(urlsplit(self.path).query).get("view")
-                    page = "graph-view.html" if view == ["3d"] else "index.html"
+                    page = "worksheet.html" if view == ["sheets"] else "graph-view.html" if view == ["3d"] else "index.html"
                     body = (STATIC / page).read_bytes().replace(b"__SESSION_TOKEN__", token.encode())
                     return self.response(200, body, "text/html; charset=utf-8", download_session=True)
                 if path == "/ui-en.js":
                     return self.response(200, b"window.UI_EN=" + (STATIC / "ui-en.json").read_bytes() + b";", "text/javascript; charset=utf-8")
-                if path in {"/app.js", "/i18n.js", "/style.css", "/knowledge.js", "/knowledge.css", "/scenarios.js", "/metadata.js", "/query-bindings.js", "/graph-layout.js", "/vendor/elk.bundled.js", "/graph-view.css", "/graph-view.js", "/vendor/force-graph-3d.js"}:
+                if path in {"/worksheet.js", "/app.js", "/i18n.js", "/style.css", "/knowledge.js", "/knowledge.css", "/scenarios.js", "/metadata.js", "/query-bindings.js", "/graph-layout.js", "/vendor/elk.bundled.js", "/graph-view.css", "/graph-view.js", "/vendor/force-graph-3d.js"}:
                     return self.response(200, (STATIC / path[1:]).read_bytes(), "text/javascript; charset=utf-8" if path.endswith("js") else "text/css; charset=utf-8")
                 self.response(404, {"error": "页面不存在"})
             except PermissionError as exc:
@@ -185,6 +188,9 @@ def make_server(service, port=0):
                           "/api/resolve-feedback": service.resolve_feedback, "/api/derive": service.derive,
                           "/api/restore": lambda r: service.store.restore(r["target"], r["revision"]),
                           "/api/knowledge/example": service.knowledge.example})
+                from workbench.worksheet import transact
+                routes["/api/knowledge/sheet-review"] = lambda r: transact(service.knowledge,r)
+                routes["/api/knowledge/sheet-save"] = lambda r: transact(service.knowledge,r,True)
                 routes.update({"/api/knowledge/" + name: action for name, action in {
                     "metadata-connect": service.knowledge.metadata_connect, "metadata-scan": service.knowledge.metadata_scan,
                     "metadata-regress": service.knowledge.metadata_regress,

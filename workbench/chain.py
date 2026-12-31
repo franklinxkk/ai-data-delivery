@@ -158,14 +158,25 @@ def bind(plan, assets):
             raise ValueError(key+": 在表达式用 {列名} 标注输入，并在 uses 绑定对应的逻辑列")
     source = {k: content(v) for k, v in physical.items()}
     token = digest({"plan": plan, "bindings": source})
-    # Each card binds its own distinction and common scope. Reuse is a lead, not a signature.
-    shared = digest({"plan": {k:v for k,v in plan.items() if k != "rules"}, "bindings": source})
+    # A request token is intentionally global. A business decision binds only its
+    # own distinction, row universe, key paths and the inputs it actually uses.
+    base = {k:v for k,v in plan.items() if k not in ("rules", "columns", "metrics")}
+    structural = set(table.values()) | {x for _,_,pairs in links.values() for pair in pairs for x in pair}
+    structural.update(resolve(obj['table']+'.'+c,'field') for obj in roles.values() for c in obj["key"])
+    shared = {}
+    for k,rule in rules.items():
+        inputs = {v:projected[v] for v in rule["uses"]}
+        # Row decisions do not approve metric wording. Any metric edit changes
+        # the global preview and metric stamp. A changed output grain reopens all.
+        legacy = {name: m["grain"] for name,m in plan["metrics"].items()}
+        shared[k] = digest([base, inputs, legacy,
+                            {f:source[f] for f in structural | set(inputs.values())}])
     prior = {a["id"]: a for a in assets if a.get("properties", {}).get("chain_id") == prefix}
     same, changed = {}, []
     for key, spec in rules.items():
         row = prior.get(prefix+".rule."+key, {})
         prop = row.get("properties", {})
-        if (prop.get("comparison_scope") == shared and prop.get("contrast") == spec and prop.get("choice")
+        if (prop.get("comparison_scope") == shared[key] and prop.get("contrast") == spec and prop.get("choice")
                 and row["status"] in ("confirmed", "draft") and prop.get("chain_stamp") == content(row)):
             same[key] = {"choice": prop["choice"], "mode": prop["chain_mode"],
                          "statement": [e for e in row["evidence"] if e.get("type") == "manual"]}
@@ -194,7 +205,13 @@ def decisions(plan, bound, response, sources, mode):
     record(response, "answers", "review", "decisions")
     if response["review"] != bound["token"]:
         raise ValueError("范围、口径或字段已变，请重新核对当前差异")
-    answers = check_object(response.get("decisions"), "decisions", set(plan["rules"]))
+    answers = dict(check_object(response.get("decisions"), "decisions", set(plan["rules"])))
+    # No cross-mode promotion. Formal approval still requires the live original.
+    if mode == "exercise":
+        for k, old in bound["previous_choices"].items():
+            if k not in answers and old["mode"] == mode and len(old["statement"]) == 1:
+                ev = old["statement"][0]
+                answers[k] = dict(actor=ev["actor"], quote=ev["quote"], choice=old["choice"])
     evidence = {}
     if verified and bound["gaps"]:
         raise ValueError(f"待补依据：{bound['gaps']}")
@@ -234,7 +251,7 @@ def compile_rows(plan, b, response, assets, sources, mode):
     old = {a["id"]: a for a in assets if a.get("properties", {}).get("chain_id") == prefix}
     existing = {a["id"] for a in assets}
     gaps = b["gaps"] + [v["case"] for k,v in plan["rules"].items() if k not in answers]
-    props = dict(chain_id=prefix, chain_mode=mode, chain_review=b["token"])
+    props = dict(chain_id=prefix, chain_mode=mode)
 
     def add(kind, tag, name, definition, refs, properties, evidence, **extra):
         aid = prefix+"."+tag
@@ -277,7 +294,7 @@ def compile_rows(plan, b, response, assets, sources, mode):
         fields = [projected[x] for x in spec["uses"]]
         policies.append(add("rule", "rule."+key, spec["when"], spec["apply"], [projection]+fields,
                             dict(condition=spec["when"], requirement=spec["apply"], contrast=spec,
-                                 comparison_scope=b["shared"],
+                                 comparison_scope=b["shared"][key],
                                  original_id=next((e.get("source_id") for e in decisions_by_id.get(key, [])
                                                    if e.get("source_id")), None),
                                  choice=answers.get(key, {}).get("choice"), observed=answers.get(key, {}).get("observed")),
@@ -285,12 +302,13 @@ def compile_rows(plan, b, response, assets, sources, mode):
     for key, spec in plan["metrics"].items():
         fields = [projected[x] for x in spec["uses"]]
         add("metric", "metric."+key, spec["name"], plan["question"]+" / "+spec["expression"],
-            [projection]+policies+fields, dict(spec, time_scope=plan["time"], scope_limits=b["limits"],
+            [projection]+policies+fields, dict(spec, chain_review=b["token"], time_scope=plan["time"], scope_limits=b["limits"],
                                                knowledge_gaps=gaps, question=plan["question"]),
             evidence(fields)+all_decisions)
     if old.keys()-rows.keys():
         raise ValueError("本次遗漏已有对象，需明确处置旧依赖：" + str(sorted(old.keys()-rows.keys())))
-    updated = [k for k in rows if k not in old or old[k]["properties"].get("chain_stamp") != rows[k]["properties"]["chain_stamp"]]
+    updated = [k for k in rows if k not in old or old[k]["properties"].get("chain_stamp") != rows[k]["properties"]["chain_stamp"]
+               or content(old[k]) != content(rows[k]) or old[k]["status"] != ("confirmed" if mode == "verified" else "draft")]
     refs = set(updated)
     while True:
         downstream = {a["id"] for a in assets if a["id"] not in refs and
@@ -301,4 +319,4 @@ def compile_rows(plan, b, response, assets, sources, mode):
     report = dict(changed=updated, downstream=sorted(refs-set(updated)), unresolved=gaps,
                   logical_columns=len(projected), decisions=list(answers), mode=mode)
     promoted = [a for a in physical.values() if a["status"] != "confirmed"] if mode == "verified" else []
-    return promoted+list(rows.values()), report
+    return promoted+[rows[k] for k in updated], report
