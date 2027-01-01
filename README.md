@@ -2,6 +2,8 @@
 
 # AI Data Delivery · 0.40.1
 
+**Deliver a business graph.** The development CLI supports [review, Neo4j installation and read-only handoff](references/graph-delivery.md) from an authorized SQLite extract, matching DDL and a dictionary with control measures. Confirm roles and calculation definitions before handing a scoped API to a fresh reader.
+
 For multi-table DDL modeling use [question-led modeling](references/chain.md) and chain.py to discover leads, compare outcomes, bind objects, joins, logical rows, rules and metrics in one graph. Export by metric. Simulations stay drafts.
 
 **Start with `add`.** Attach a schema, a Platform 07 definition export or business notes. Review proposed objects, relationships and gaps against records that distinguish competing definitions.

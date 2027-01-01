@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Publish approved objects, directed business roles, source fields and structured aggregation plans from a scoped SQLite workspace. Check totals and individual contributions before publication.
+- Install delivery snapshots in a dedicated embedded Neo4j store. Reopen and compare the graph, bind the approved extract, and serve an authenticated local catalog and aggregate queries. Keep review drafts separate.
+
 - Export list review records and compare their field roles, keys, source mappings and scope on import. Reopen changed sheets for review and retain independent matches. Treat plain text as manual input.
 - Check local SQLite extracts against host-authorized batch, feed and receipt boundaries before projecting list rows. Keep stream-independent reads available under their own grants.
 - Compare list results to pinned originals before handoff, isolate affected dependencies and recheck custody and expiry during local API requests. Distinguish source-level recomputation from independent evidence.

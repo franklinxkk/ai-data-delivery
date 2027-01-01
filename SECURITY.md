@@ -1,5 +1,7 @@
 # Security boundaries
 
+The optional [graph handoff](references/graph-delivery.md) opens a dedicated embedded Neo4j store under operator control. Only point JAVA_HOME, ADD_NEO4J_HOME and optional ADD_JPYPE_PATH at trusted installations. The JVM runs in process. Use one approved SQLite extract per access scope. Keep the release pin outside the bundle. Keep the short-lived session file private. Every holder can group and filter all public fields in that scope. Limit group disclosure upstream. Approval text and matching digests alone do not authenticate an operator. No model key is required.
+
 ## Execution and evidence
 
 Only Read is pre-approved. The host controls Python execution, project and export writes, loopback listeners, selected catalog connections and credentials separately. Sample and smoke commands use local Python entry points with limited environments. Documents and model output cannot grant authority. Host verification covers each approved source and month. Expose only reviewed, scoped data.
