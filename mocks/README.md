@@ -1,18 +1,18 @@
 # mocks/ — 多领域快速 mock 测试包
 
-本目录提供 5 个行业的合成场景，验证共同合同在这些小样例中的使用：
+本目录提供 13 个业务领域的合成场景，验证共同合同在这些小样例中的使用：
 每个领域都是一个自包含的最小工程（造数脚本 + semantic.yaml + gold 用例），
 无需活引擎，一条命令验证"建库 → 模型自检 → 评测集体检 → 口径编译 → 回归比对"工具链。模拟器直接使用用例的 metric/SQL 字段并硬编码拒答，不验证自然语言理解、真实拒答、权限或生产运行。
 
 ## 一条命令
 
 ```bash
-python run_mock.py --all          # 5 个领域全跑
+python run_mock.py --all          # 遍历所有领域目录
 python run_mock.py --domain retail  # 只跑一个
 ```
 
 每个领域的判定：G1 模型自检零 ERROR、G2 gold 体检零 ERROR、G3 回归零失败（声明式冲突豁免留痕）。
-退出码 0 = 通过。当前状态：**5/5 全过**。
+退出码 0 = 通过。以本次控制台列出的领域和结果为准。
 
 ## 领域一览
 
@@ -23,6 +23,14 @@ python run_mock.py --domain retail  # 只跑一个
 | `healthcare/` | 医疗·门诊运营（就诊 200 / 医生 24） | 概念可执行展开（专家医师=副主任+主任医师）、多值 IN 过滤、隐私拒答 | FDE（建模执行） |
 | `manufacturing/` | 制造·设备与生产（批次 180 / 设备 15） | SUM/SUM 加权不良率（禁行级平均）、跨数据集关系（设备↔产线）、超出能力拒答 | FDE + 信息中心 |
 | `government/` | 政务·民生服务（办件 150） | 非比率 AVG 指标（满意度）、概念展开（高频事项）、按期办结率 | 信息中心（主力场景） |
+| `crm/` | 客服与线索 | 超期工单、关闭率、线索跟进 | 客服负责人 |
+| `diag_reform/` | 教学诊断与改进 | 达标与参评范围、跨年度统计 | 质量办 |
+| `edu_assess/` | 高校评估 | 生师比、学位与毕业去向 | 教务 |
+| `education/` | 学籍与成绩 | 在读范围、课程不及格率 | 教务 |
+| `elderly_care/` | 养老运营 | 机构月报、床位与护理员 | 运营 |
+| `green_factory/` | 绿色工厂 | 车间月报、用水与固废 | 生产管理 |
+| `med_kpi/` | 医院运营 | 科室月报、门诊与床日 | 运营 |
+| `oa/` | 办公审批 | 待办与流程实例 | 行政 |
 
 ## 照抄一个新领域（10 分钟模板）
 
@@ -40,7 +48,7 @@ python run_mock.py --domain retail  # 只跑一个
 
 ## 设计意图
 
-- **领域无关自证**：合同 Schema（datasets/concepts/relationships/metrics）在 5 个行业
+- **领域无关自证**：合同 Schema（datasets/concepts/relationships/metrics）在各领域
   同构适用，换行业只换内容不换结构。
 - **无引擎自检**：模拟引擎 = reconcile_paths 的口径编译器直算 SQLite，
   因此 mock 同时验证了"filters+extra_where 全量编译"这一最易出错的环节。

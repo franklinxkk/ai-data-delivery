@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Export list review records and compare their field roles, keys, source mappings and scope on import. Reopen changed sheets for review and retain independent matches. Treat plain text as manual input.
+- Check local SQLite extracts against host-authorized batch, feed and receipt boundaries before projecting list rows. Keep stream-independent reads available under their own grants.
+- Compare list results to pinned originals before handoff, isolate affected dependencies and recheck custody and expiry during local API requests. Distinguish source-level recomputation from independent evidence.
+
 ## 0.40.1
 
 - Separate the time boundary from mutable decisions in new workbench lists. A single-decision edit is checked on the server. Typed comparisons no longer present shared interview quotes as current query conditions. Existing free-text scopes remain conservative.

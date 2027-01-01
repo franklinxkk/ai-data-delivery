@@ -8,6 +8,8 @@
 
 **WorkBuddy**　启用 `ai-data-delivery` 后新开会话。普通消息 `add` 由模型判断是否调用。要在命令列表选 `/add`，将技能包里的 [add.md](integrations/workbuddy/commands/add.md) 单独放入 `~/.workbuddy/commands/` 或项目的 `.codebuddy/commands/`。不要覆盖同名命令。安装 ZIP 不会改宿主配置。
 
+**换人接手**　打开[清单建模与交接演练](references/sheets.md)，导入旧核对记录，先查映射变动，再对照原始凭证。接手只开放核准清单，原件不交给 Agent。
+
 **底座 07 → 工作台 → Neo4j**　在“导入资料”选择“导出语义定义”所得的 JSON 并勾选生成草稿。核对差异和凭证后发布选定范围，按[图谱导出](references/readonly-metadata.md)生成离线文件。正式派单与授权交接见[进阶指南](references/advanced.zh-CN.md)。
 
 [English](README.md) · [下载安装包](https://github.com/franklinxkk/ai-data-delivery/releases) · [更新日志](CHANGELOG.md) · [安全说明](SECURITY.zh-CN.md)

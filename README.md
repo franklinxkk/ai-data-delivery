@@ -8,6 +8,8 @@ For multi-table DDL modeling use [question-led modeling](references/chain.md) an
 
 **WorkBuddy**　Enable `ai-data-delivery` and open a new conversation. Plain `add` depends on model selection. For a selectable `/add` command, copy [add.md](integrations/workbuddy/commands/add.md) from the extracted skill to `~/.workbuddy/commands/` or the project's `.codebuddy/commands/`. Preserve existing commands. The skill ZIP does not modify host settings.
 
+**A new reviewer** can [compare list records](references/sheets.md) with the current catalog. The local host checks original evidence before granting access to verified study lists.
+
 **Platform 07 → Workbench → Neo4j**　Import the definition JSON as drafts, review changes and evidence, publish a selected scope and [export offline](references/readonly-metadata.md). See [advanced handoff](references/advanced.md) for governed work.
 
 [简体中文](README.zh-CN.md) · [Download](https://github.com/franklinxkk/ai-data-delivery/releases) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
